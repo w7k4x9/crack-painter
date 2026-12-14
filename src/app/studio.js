@@ -208,14 +208,14 @@ const Studio = (() => {
         const paraChoices = s.paragraphs.map(p => [p.index, `문단 ${p.index + 1} · ${p.text.slice(0, 34)}${p.text.length > 34 ? '…' : ''}`]);
         const ucChoices = [[2, 'UC 프리셋 없음'], ...Object.keys(Nai.ucTable(s.model)).map(k => [k, `${Nai.UC_NAMES[k]} UC`])];
         return `
-        <div class="caption"><span>장면 · AI 수정</span><span class="fill"></span><button class="button is-ghost" data-do="reanalyze-fresh" title="채팅 답변을 처음부터 새로 분석">${icon.again}처음부터 다시 분석</button></div>
+        <div class="caption"><span>장면 · AI 수정</span><span class="fill"></span><button class="button is-ghost is-mini" data-do="reanalyze-fresh" title="채팅 답변을 처음부터 새로 분석">${icon.again}처음부터 다시</button></div>
         <div class="card">
           <div class="cell"><span class="cell-label"><b>넣을 위치</b></span><select class="dropdown" data-para style="max-width:240px">${Kit.options(paraChoices, st.paragraph)}</select></div>
           ${st.moment ? `<div class="cell"><span class="cell-label dim">${esc(st.moment)}</span></div>` : ''}
           <div class="cell is-col">
             <input class="input" data-request placeholder="AI에게 수정 부탁 · 예: 슬픈 눈물이 흐르게, 더 가까이, 어두운 조명…" value="${esc(s.request)}">
-            <div class="line">
-              <span class="dim small fill">현재 프롬프트·인물은 유지하고 원하는 부분만 고쳐 줘 (Enter)</span>
+            <div class="line" style="flex-wrap:wrap">
+              <span class="dim small fill">현재 인물·구도 유지하고 원하는 부분만 조정 (Enter)</span>
               <button class="button" data-do="refine">${icon.magic}AI 수정</button>
               <button class="button is-primary" data-do="refine-go">${icon.bolt}수정 후 생성</button>
             </div>
@@ -243,7 +243,7 @@ const Studio = (() => {
         <div class="caption"><span>캐릭터 프롬프트</span><span class="layer-hint">${icon.person}char_captions · 인물마다</span><span class="fill"></span><span class="tag" data-tok="chars"></span></div>
         <div class="card">
           ${st.chars.length ? st.chars.map(charHtml).join('') : '<div class="cell"><span class="cell-label dim">이 장면에 인물 칸이 없어. 배경만 그리거나 아래에서 추가해.</span></div>'}
-          <div class="cell"><button class="button is-ghost" data-do="add-char">${icon.add}인물 추가</button><span class="fill"></span><span class="dim small">${m.label} 최대 ${m.maxChars}명</span></div>
+          <div class="cell is-foot"><button class="button is-ghost is-mini" data-do="add-char" style="margin-left:-6px">${icon.add}인물 추가</button><span class="fill"></span><span class="dim small">${m.label} 최대 ${m.maxChars}명</span></div>
         </div>
 
         <details class="more"${s.showMore ? ' open' : ''}><summary class="caption">${icon.chevron}<span>네거티브 · UC</span><span class="dim" style="font-weight:400">필요할 때만</span></summary>
@@ -279,9 +279,9 @@ const Studio = (() => {
               <button class="iconbutton is-small" data-do="remove-char" data-i="${i}" title="이 칸 빼기">${icon.close}</button>
               ${Kit.toggle(`char${i}`, !off)}
             </div>
-            <div class="line">
+            <div class="subrow">
               <span class="sublabel fill">외형 · 의상</span>
-              <button class="button is-ghost" data-do="swap-char" data-i="${i}" title="등록된 캐릭터 외형·의상으로 교체 (행동·표정은 유지)">${icon.person}기존 캐 불러오기</button>
+              <button class="button is-ghost is-mini" data-do="swap-char" data-i="${i}" title="등록된 캐릭터 외형·의상으로 교체 (행동·표정은 유지)">${icon.person}기존 캐 불러오기</button>
             </div>
             ${area(`chars.${i}.look`, c.look, { short: true, placeholder: 'girl, black hair, school uniform…' })}
             ${sub('행동 · 표정 · 자세', 'AI')}
