@@ -60,6 +60,7 @@ const Analyst = (() => {
 - 작가, 화풍, 퀄리티, 연도 태그(artist:…, masterpiece, very aesthetic, year 2024, …style 같은 것)는 어디에도 쓰지 않는다. 사용자가 따로 정해 둔다.
 - 인원수 태그(1girl, 2boys, solo …)는 scene 과 tags 에 쓰지 않는다. 프로그램이 직접 센다. 예외는 미등록 인물 look 의 성별 태그 하나.
 - 등록 인물의 머리색, 눈색, 체형, 평소 옷은 다시 쓰지 않는다. 이미 저장돼 있다.
+- 대명사('그', '그녀')나 호칭·직함('팀장', '대표' 등)으로만 나와도 앞 대화와 문맥상 [등록 인물] 중 한 명이면 절대 미등록 엑스트라로 만들지 말고, 반드시 해당 등록 인물의 id와 등록 이름을 그대로 쓴다. 성/이름 일부만 나오거나 영어/한국어 표기가 달라도 같은 인물이면 그 id를 쓴다.
 - outfit 은 이 장면에서 옷이 실제로 바뀐 경우에만 replace 나 modify 로 쓴다. 예: 재킷을 벗었다 → modify, remove "jacket".
 - 이름과 고유명사는 tags 에도 caption 에도 넣지 않는다. caption 에서 인물을 가리킬 때는 "the man on the right" 처럼 화면 속 위치로 부른다.
 
@@ -96,14 +97,17 @@ ${v5
 - 그 순간 원문에서 유저의 손이나 팔이 화면에 들어온다면 composition 에 pov hands 를 넣는다. 유저의 얼굴과 몸은 그리지 않는다.`;
     }
 
-    function user({ characters, note, context, paragraphs, fixedParagraph, request, people, focus, camera }) {
+    function user({ characters, allCharacters = [], note, context, paragraphs, fixedParagraph, request, people, focus, camera }) {
+        const fmt = list => list.map(c => {
+            const alias = c.aliases?.length ? ` | 별칭=${c.aliases.join(', ')}` : '';
+            const look = Tags.join([c.look, c.outfit]).slice(0, 200);
+            return `- id=${c.id} | 이름=${c.name}${alias} | 외형(참고만, 다시 쓰지 말 것)=${look}`;
+        }).join('\n');
         const cast = characters.length
-            ? characters.map(c => {
-                const alias = c.aliases?.length ? ` | 별칭=${c.aliases.join(', ')}` : '';
-                const look = Tags.join([c.look, c.outfit]).slice(0, 200);
-                return `- id=${c.id} | 이름=${c.name}${alias} | 외형(참고만, 다시 쓰지 말 것)=${look}`;
-            }).join('\n')
-            : '(등록 인물 없음 · 화면에 나오는 인물은 모두 미등록으로 보고 look 을 채운다)';
+            ? fmt(characters)
+            : allCharacters.length
+                ? `(이 방에 켜진 인물 없음 · 아래 전체 등록 인물 중 이름·맥락이 일치하면 그 id를 쓴다)\n${fmt(allCharacters.slice(0, 20))}`
+                : '(등록 인물 없음 · 화면에 나오는 인물은 모두 미등록으로 보고 look 을 채운다)';
         const blocks = [
             `[등록 인물]\n${cast}`,
             note && `[세계관·장소 메모]\n${note}`,

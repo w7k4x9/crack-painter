@@ -242,7 +242,10 @@ const Studio = (() => {
               <button class="iconbutton is-small" data-do="remove-char" data-i="${i}" title="이 칸 빼기">${icon.close}</button>
               ${Kit.toggle(`char${i}`, !off)}
             </div>
-            ${sub('외형 · 의상')}
+            <div class="line">
+              <span class="sublabel fill">외형 · 의상</span>
+              <button class="button is-ghost" data-do="swap-char" data-i="${i}" title="등록된 캐릭터 외형·의상으로 교체 (행동·표정은 유지)">${icon.person}기존 캐 불러오기</button>
+            </div>
             ${area(`chars.${i}.look`, c.look, { short: true, placeholder: 'girl, black hair, school uniform…' })}
             ${sub('행동 · 표정 · 자세', 'AI')}
             ${area(`chars.${i}.action`, c.action, { short: true, placeholder: 'sitting, looking at viewer…' })}
@@ -458,6 +461,40 @@ const Studio = (() => {
             c.source = 'saved';
             draw();
             Kit.toast({ title: `'${c.name}'을(를) 등록했어`, kind: 'ok', body: '이 채팅방에서 켜졌어. 이름과 외형은 설정 → 캐릭터에서 다듬을 수 있어.' });
+        },
+        'swap-char': btn => {
+            const idx = Number(btn.dataset.i);
+            const slot = s.state.chars[idx];
+            if (!slot) return;
+            const p = Prefs.get();
+            if (!p.characters.length) {
+                Kit.toast({ title: '등록된 캐릭터가 없어', body: '설정 → 캐릭터에서 먼저 등록해 줘.', actions: [{ label: '캐릭터 설정', primary: true, onClick: () => Settings.open('chars') }] });
+                return;
+            }
+            const inRoom = Prefs.activeCharIds(s.roomId, p);
+            const sorted = [...p.characters].sort((a, b) => Number(inRoom.has(b.id)) - Number(inRoom.has(a.id)));
+            const items = [
+                { header: '기존 캐릭터로 교체 (행동·표정 유지)' },
+                ...sorted.map(c => ({
+                    label: c.name || '(이름 없음)',
+                    sub: `${inRoom.has(c.id) ? '이 방 · ' : ''}${Tags.join([c.look, c.outfit]).slice(0, 56)}`,
+                    value: c
+                }))
+            ];
+            Kit.menu(btn, items, ({ value }) => {
+                if (!value) return;
+                Object.assign(slot, {
+                    id: value.id,
+                    source: 'saved',
+                    name: value.name,
+                    aliases: [...(value.aliases || [])],
+                    look: Tags.join([value.look, value.outfit]),
+                    uc: value.uc || ''
+                });
+                s.dirty = true;
+                draw();
+                Kit.toast({ title: `'${value.name}' 외형을 불러왔어`, kind: 'ok' });
+            });
         },
         'copy-char': async btn => {
             const c = s.state.chars[Number(btn.dataset.i)];

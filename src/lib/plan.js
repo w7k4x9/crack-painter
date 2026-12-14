@@ -4,16 +4,77 @@ const Plan = (() => {
     const T = Tags;
 
     const norm = s => String(s || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+    const stripMeta = s => String(s || '').normalize('NFKC')
+        .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+        .replace(/(?:씨|님|군|양|선배|후배|형|오빠|누나|언니|대표|팀장|사장|교수|선생|박사|경감|형사|의|이|가|은|는|을|를)$/g, '')
+        .trim();
+    const tokensOf = s => String(s || '').normalize('NFKC')
+        .replace(/[()[\]·•,/|_-]+/g, ' ')
+        .split(/\s+/)
+        .map(x => norm(stripMeta(x)))
+        .filter(x => x.length >= 2);
+    const GENERIC_NAMES = new Set(['남자', '남성', '남', '그', '상대', '상대남', '상대남성', '여자', '여성', '여', '그녀', '상대여', '상대여성', '인물', '주인공', '엑스트라', 'man', 'male', 'boy', 'guy', 'he', 'him', 'woman', 'female', 'girl', 'she', 'her', 'person', 'character']);
 
-    function lookup(item, library) {
+    function candidateKeys(c) {
+        const raw = [c?.name, ...(c?.aliases || [])].filter(Boolean);
+        const exact = new Set();
+        const parts = new Set();
+        for (const r of raw) {
+            const k = norm(r);
+            if (k) exact.add(k);
+            const stripped = norm(stripMeta(r));
+            if (stripped) exact.add(stripped);
+            for (const tok of tokensOf(r)) parts.add(tok);
+        }
+        return { exact, parts };
+    }
+
+    function matchIn(item, library) {
+        if (!library?.length) return null;
         const id = String(item?.id || '').trim();
         if (id) {
-            const hit = library.find(c => c.id === id);
-            if (hit) return hit;
+            const byId = library.find(c => c.id === id);
+            if (byId) return byId;
         }
-        const want = norm(item?.name);
+        const rawName = String(item?.name || '').trim();
+        const want = norm(rawName);
         if (!want) return null;
-        return library.find(c => norm(c.name) === want || (c.aliases || []).some(a => norm(a) === want)) || null;
+        const wantStripped = norm(stripMeta(rawName));
+        const wantTokens = tokensOf(rawName);
+        const indexed = library.map(c => ({ c, ...candidateKeys(c) }));
+
+        // 1) 이름·별칭 정확 일치 (공백·괄호·호칭 정리 포함)
+        for (const e of indexed) {
+            if (e.exact.has(want) || (wantStripped && e.exact.has(wantStripped))) return e.c;
+        }
+        // 2) 풀네임의 일부(성/이름) 또는 토큰이 유일하게 일치 ("그레이슨 하트" ↔ "그레이슨")
+        const tokHits = indexed.filter(e =>
+            (wantStripped.length >= 2 && e.parts.has(wantStripped))
+            || wantTokens.some(t => e.exact.has(t) || e.parts.has(t))
+        );
+        if (tokHits.length === 1) return tokHits[0].c;
+        // 3) 2글자 이상 부분 문자열이 유일하게 일치 ("그레이슨씨" ↔ "그레이슨")
+        if (wantStripped.length >= 2) {
+            const subHits = indexed.filter(e => [...e.exact].some(k => k.length >= 2 && (k.includes(wantStripped) || wantStripped.includes(k))));
+            if (subHits.length === 1) return subHits[0].c;
+        }
+        return null;
+    }
+
+    function lookup(item, library, allLibrary = []) {
+        const hit = matchIn(item, library);
+        if (hit) return hit;
+        // 이 방에 켠 인물이 딱 1명뿐이고 AI가 '남자/그' 같은 일반 호칭으로 돌려준 경우 (성별 충돌 없을 때만)
+        const want = norm(stripMeta(item?.name || ''));
+        if (library?.length === 1 && (!want || GENERIC_NAMES.has(want))) {
+            const only = library[0];
+            const lookSubj = item?.look ? T.subjectOf(item.look) : 'other';
+            const onlySubj = T.subjectOf(T.join([only.look, only.outfit]));
+            if (lookSubj === 'other' || onlySubj === 'other' || lookSubj === onlySubj) return only;
+        }
+        // 이 방에 안 켜져 있어도 전체 등록 인물 중 이름·별칭이 일치하면 매칭
+        if (allLibrary?.length) return matchIn(item, allLibrary);
+        return null;
     }
 
     /** 장면에서 옷을 바꿨을 때: keep(그대로) · replace(새 옷) · modify(일부 빼고 더하기) */
@@ -34,14 +95,15 @@ const Plan = (() => {
         return { aliases: [], uc: '', position: null, enabled: true, caption: '', action: '', ...fields };
     }
 
-    /** characters: 등록 인물 [{id,name,aliases,look,outfit,uc}] */
-    function toState(plan, characters, style) {
+    /** characters: 이 방 등록 인물, allCharacters: 전체 등록 인물(이 방에 없을 때 이름으로 폴백) */
+    function toState(plan, characters, style, allCharacters = []) {
         const p = plan && typeof plan === 'object' ? plan : {};
         const library = Array.isArray(characters) ? characters : [];
+        const all = Array.isArray(allCharacters) ? allCharacters : [];
         const chars = [];
         const taken = new Set();
         for (const item of Array.isArray(p.characters) ? p.characters : []) {
-            const saved = lookup(item, library);
+            const saved = lookup(item, library, all);
             const common = { action: T.text(item?.tags), caption: T.text(item?.caption), position: item?.position || null };
             if (saved) {
                 if (taken.has(saved.id)) continue;

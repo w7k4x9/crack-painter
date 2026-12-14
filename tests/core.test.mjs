@@ -336,3 +336,30 @@ test('캐릭터 일괄 등록 및 같은 스토리 새 채팅방 캐스트 자�
     assert.equal(Prefs.get().characters.find(c => c.name === '소랑').look, '1boy, white hair');
     assert.equal(Prefs.get().characters.find(c => c.name === '소랑').outfit, 'black suit');
 });
+
+test('인물 매칭: 풀네임/호칭/괄호/미활성 방/대명사 폴백', () => {
+    const gray = { id: 'ch_gray', name: '그레이슨 하트', aliases: ['Grayson'], look: '1boy, blonde hair, blue eyes', outfit: 'suit', uc: '' };
+    const active = [gray];
+
+    // 1) 풀네임으로 등록됐는데 AI가 이름 일부("그레이슨")나 호칭("그레이슨 씨")만 돌려준 경우
+    for (const aiName of ['그레이슨', '그레이슨 씨', '그레이슨 (Grayson)', '그레이슨 하트']) {
+        const st = Plan.toState({ characters: [{ id: '', name: aiName, look: '1boy, black hair', tags: 'smiling' }] }, active, { pos: '', neg: '' });
+        assert.equal(st.chars[0].id, 'ch_gray', aiName);
+        assert.equal(st.chars[0].source, 'saved', aiName);
+        assert.match(st.chars[0].look, /blonde hair/, aiName);
+    }
+
+    // 2) 이 방에 1명만 켜져 있는데 AI가 "남자" 같은 일반 호칭으로 돌려준 경우
+    const byGeneric = Plan.toState({ characters: [{ id: '', name: '남자', look: '1boy, random hair', tags: 'standing' }] }, active, { pos: '', neg: '' });
+    assert.equal(byGeneric.chars[0].id, 'ch_gray');
+    assert.equal(byGeneric.chars[0].source, 'saved');
+
+    // 단, 성별이 명확히 다르면(여자) 남자로 강제 매칭하지 않는다
+    const diffGender = Plan.toState({ characters: [{ id: '', name: '여자', look: '1girl, red hair', tags: 'standing' }] }, active, { pos: '', neg: '' });
+    assert.equal(diffGender.chars[0].source, 'extra');
+
+    // 3) 이 방에 안 켜져 있어도 전체 등록 인물에 이름이 있으면 자동 매칭
+    const byAll = Plan.toState({ characters: [{ id: '', name: '그레이슨', look: '1boy, black hair', tags: 'sitting' }] }, [], { pos: '', neg: '' }, [gray]);
+    assert.equal(byAll.chars[0].id, 'ch_gray');
+    assert.equal(byAll.chars[0].source, 'saved');
+});

@@ -97,7 +97,7 @@ const Engine = (() => {
         const roomId = Site.room();
         const { people, focus, chars } = castFor(roomId, s);
         return {
-            people, focus, characters: chars,
+            people, focus, characters: chars, allCharacters: s.characters,
             note: s.rooms?.[roomId]?.note || '',
             context: Site.history(markdown, Number(s.ui.contextTurns) || 4),
             paragraphs: Site.paragraphs(markdown),
@@ -117,7 +117,7 @@ const Engine = (() => {
             return Plan.applyCamera(limit(Plan.toState(plan, input.characters, s.style), input.people || 1, input.focus), input.camera);
         }
         const plan = await Analyst.run(input, { prefs: s, keys: Prefs.keys(), signal });
-        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, s.style)), input.people, input.focus), input.camera);
+        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, s.style, s.characters)), input.people, input.focus), input.camera);
         state.paragraph = Number.isInteger(opts.fixedParagraph) ? opts.fixedParagraph : Math.min(state.paragraph, input.paragraphs.length - 1);
         return state;
     }
