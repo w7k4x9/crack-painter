@@ -252,28 +252,28 @@ test('설정 백업과 복원 (키 선택, 캐릭터 병합, v1 호환)', () => 
     assert.throws(() => c.Prefs.restore({ app: 'other' }), /백업 파일이 아니야/);
 });
 
-test('카메라 기본값: 2::portrait, candid shot,:: 적용 및 중복 제거', () => {
+test('카메라 기본값: 2::pov, portrait, candid shot:: 적용 및 중복 제거', () => {
     const { Analyst } = loadPrefsAndAnalyst();
     const prompt = Analyst.user({
         characters: [], note: '', context: '', paragraphs: [{ index: 0, text: '안녕' }], people: 'auto', camera: 'pov'
     });
-    assert.match(prompt, /2::portrait, candid shot,::/);
+    assert.match(prompt, /2::pov, portrait, candid shot::/);
     assert.doesNotMatch(prompt, /pov, candid shot, snapshot/);
 
     const st = { scene: { tags: 'pov, portrait, candid shot, snapshot, indoors, warm lighting' } };
     Plan.applyCamera(st, 'pov');
-    assert.equal(st.scene.tags, '2::portrait, candid shot,::, indoors, warm lighting');
+    assert.equal(st.scene.tags, '2::pov, portrait, candid shot::, indoors, warm lighting');
 
     const free = { scene: { tags: 'cowboy shot, indoors' } };
     Plan.applyCamera(free, 'free');
     assert.equal(free.scene.tags, 'cowboy shot, indoors');
 
-    // Compose를 거쳐도 가중치 묶음 2::portrait, candid shot,:: 가 깨지지 않는다
+    // Compose를 거쳐도 가중치 묶음 2::pov, portrait, candid shot:: 가 깨지지 않는다
     const built = Compose.build({
         style: { pos: 'artist:foo', neg: '' },
         scene: { tags: st.scene.tags, caption: '', count: '' },
         chars: [{ id: 'a', name: '민지', look: '1girl, black hair', action: 'smile', caption: '', uc: '' }],
         neg: ''
     }, V5);
-    assert.match(built.base, /1girl, solo, 2::portrait, candid shot,::, indoors, warm lighting/);
+    assert.match(built.base, /1girl, solo, 2::pov, portrait, candid shot::, indoors, warm lighting/);
 });

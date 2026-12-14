@@ -85,14 +85,15 @@ ${v5
         return `[인원 · 가장 먼저 지킬 것] characters 는 ${n}명까지. 중요한 인물부터 순서대로 넣는다.${who}`;
     }
 
-    // 카메라 기본값: 2::portrait, candid shot,:: 중심의 자연스러운 인물 스냅.
+    // 카메라 기본값: 2::pov, portrait, candid shot:: 중심의 1인칭 자연스러운 인물 스냅.
     function cameraRule(camera) {
         if (camera === 'free') return '';
         return `[카메라 · 기본]
-- scene.composition 맨 앞에 반드시 2::portrait, candid shot,:: 를 그대로 넣는다 (pov, snapshot 은 넣지 않는다).
+- 이 그림은 유저(1인칭 화자)의 눈높이에서 찍힌 스냅사진 한 장이다. scene.composition 맨 앞에 반드시 2::pov, portrait, candid shot:: 를 그대로 넣는다 (snapshot 은 넣지 않는다).
 - 인물은 카메라를 의식하지 않는 자연스러운 순간으로 잡는다. 포즈를 잡거나 정면으로 서 있는 증명사진, 전신 컷은 피한다.
 - looking at viewer 는 원문에서 인물이 유저를 보고 있을 때만 쓴다. 아니면 하던 동작과 시선을 그대로 둔다.
-- 거리와 각도는 장면에 맞게 정한다 (마주 앉음 → 정면 가까이, 옆에 누움 → from side 가까이, 올려다봄 → from below).`;
+- 거리와 각도는 유저가 실제로 있는 자리를 기준으로 정한다 (마주 앉음 → 정면 가까이, 옆에 누움 → from side 가까이, 올려다봄 → from below).
+- 그 순간 원문에서 유저의 손이나 팔이 화면에 들어온다면 composition 에 pov hands 를 넣는다. 유저의 얼굴과 몸은 그리지 않는다.`;
     }
 
     function user({ characters, note, context, paragraphs, fixedParagraph, request, people, focus, camera }) {

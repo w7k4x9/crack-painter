@@ -84,10 +84,10 @@ const Plan = (() => {
         return state;
     }
 
-    const CAMERA_TAG = '2::portrait, candid shot,::';
-    const CAMERA_DROP = new Set(['portrait', 'candid shot', 'pov', 'snapshot', 'portrait, candid shot', 'portrait, candid shot,']);
+    const CAMERA_TAG = '2::pov, portrait, candid shot::';
+    const CAMERA_DROP = new Set(['portrait', 'candid shot', 'pov', 'snapshot', 'portrait, candid shot', 'portrait, candid shot,', 'pov, portrait, candid shot', 'pov, portrait, candid shot,']);
 
-    /** 기본 카메라 모드면 장면 태그 맨 앞에 2::portrait, candid shot,:: 를 보장한다. */
+    /** 기본 카메라 모드면 장면 태그 맨 앞에 2::pov, portrait, candid shot:: 를 보장한다. */
     function applyCamera(state, camera) {
         if (camera === 'free' || !state?.scene) return state;
         const rest = T.split(state.scene.tags).filter(t => !CAMERA_DROP.has(T.key(t)));

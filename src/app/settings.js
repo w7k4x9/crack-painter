@@ -223,7 +223,7 @@ const Settings = (() => {
           <div class="caption">인원</div>
           <div class="card">
             ${row('그릴 인원', '1명이면 장면의 중심 인물 한 명만 solo로 그려. 채팅방마다 따로 정할 수도 있어.', Kit.seg('people', [['auto', '자동'], ['1', '1명'], ['2', '최대 2명'], ['3', '최대 3명']], String(p.scene.people)))}
-            ${row('카메라', '스냅 포트레이트: 2::portrait, candid shot,:: 구도 기본 적용. 자유: 장면마다 AI가 구도를 골라.', Kit.seg('camera', [['pov', '스냅 포트레이트'], ['free', '자유']], String(p.scene.camera || 'pov')))}
+            ${row('카메라', 'POV 스냅: 2::pov, portrait, candid shot:: 구도 기본 적용. 자유: 장면마다 AI가 구도를 골라.', Kit.seg('camera', [['pov', 'POV 스냅'], ['free', '자유']], String(p.scene.camera || 'pov')))}
           </div>
           <div class="caption">모델</div>
           <div class="card">
