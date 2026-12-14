@@ -399,19 +399,19 @@ test('AI 수정 요청(refine): 현재 프롬프트와 요청을 전달하고 �
     assert.match(plan.characters[0].tags, /tears/);
 });
 
-test('카메라 3인칭(유저 미참여) 모드: Dearest 스냅 구도 적용 및 POV/pov hands 제거', () => {
+test('카메라 3인칭(유저 미참여) 모드: 4::bust shot, close-up, candid shot:: 적용 및 POV/pov hands 제거', () => {
     const { Analyst } = loadPrefsAndAnalyst();
     const prompt = Analyst.user({
         characters: [], note: '', context: '', paragraphs: [{ index: 0, text: '안녕' }], people: 'auto', camera: 'observer'
     });
-    assert.match(prompt, /2::portrait, bust shot, candid shot, snapshot::/);
+    assert.match(prompt, /4::bust shot, close-up, candid shot::/);
     assert.match(prompt, /유저 미참여/);
 
     const st = {
-        scene: { tags: 'pov, pov hands, portrait, indoors, warm lighting' },
+        scene: { tags: 'pov, pov hands, bust shot, close-up, indoors, warm lighting' },
         chars: [{ name: '그레이슨', action: 'pov hands, smiling, arms crossed' }]
     };
     Plan.applyCamera(st, 'observer');
-    assert.equal(st.scene.tags, '2::portrait, bust shot, candid shot, snapshot::, indoors, warm lighting');
+    assert.equal(st.scene.tags, '4::bust shot, close-up, candid shot::, indoors, warm lighting');
     assert.equal(st.chars[0].action, 'smiling, arms crossed');
 });

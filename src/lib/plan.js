@@ -147,9 +147,9 @@ const Plan = (() => {
     }
 
     const CAMERA_POV = '2::pov, portrait, candid shot::';
-    const CAMERA_OBSERVER = '2::portrait, bust shot, candid shot, snapshot::';
+    const CAMERA_OBSERVER = '4::bust shot, close-up, candid shot::';
     const POV_DROP = new Set(['portrait', 'candid shot', 'pov', 'snapshot', 'portrait, candid shot', 'portrait, candid shot,', 'pov, portrait, candid shot', 'pov, portrait, candid shot,']);
-    const OBSERVER_DROP = new Set(['portrait', 'bust shot', 'candid shot', 'snapshot', 'pov', 'pov hands', 'first-person', 'first-person view', 'portrait, bust shot, candid shot, snapshot', 'portrait, candid shot', 'pov, portrait, candid shot']);
+    const OBSERVER_DROP = new Set(['portrait', 'bust shot', 'close-up', 'candid shot', 'snapshot', 'pov', 'pov hands', 'first-person', 'first-person view', 'bust shot, close-up, candid shot', 'portrait, bust shot, candid shot, snapshot', 'portrait, candid shot', 'pov, portrait, candid shot']);
     const POV_ACTION_DROP = new Set(['pov', 'pov hands', 'first-person', 'first-person view']);
 
     /** 카메라 모드에 맞춰 구도 태그를 보장한다 (pov / observer / free). */

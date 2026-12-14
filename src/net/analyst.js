@@ -93,7 +93,7 @@ ${v5
         if (camera === 'observer') {
             return `[카메라 · 3인칭 (유저 미참여)]
 - 유저(1인칭 화자)는 화면에 전혀 참여하지 않는다. 제3자 관찰자 카메라가 캐릭터의 자연스러운 순간만 포착한 일러스트다.
-- scene.composition 맨 앞에 반드시 2::portrait, bust shot, candid shot, snapshot:: 를 그대로 넣는다.
+- scene.composition 맨 앞에 반드시 4::bust shot, close-up, candid shot:: 를 그대로 넣는다.
 - pov, pov hands, first-person, 유저의 손·팔·몸, 1인칭 시점 개입은 절대 넣지 않는다. 유저와 스킨십·대화하는 장면이라도 유저 몸을 그리지 말고 캐릭터의 표정·자세·분위기 중심으로 잡는다.
 - three quarter view, eye level, spontaneous moment, cinematic atmosphere 같은 자연스러운 인물 컷 구도를 활용한다.
 - looking at viewer 는 인물이 정면을 바라보는 표정이 핵심일 때만 쓰고, 아니면 시선을 자연스럽게 둔다.`;
