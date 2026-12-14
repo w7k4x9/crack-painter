@@ -18,18 +18,79 @@ const Settings = (() => {
     let person = null;      // 캐릭터 화면에서 열어 둔 인물 id
     let stopListening = null;
     let backupWithKeys = false;
+    let charQuery = '';
+    let charFilter = 'all'; // 'all' | 'room'
+    let pasteOpen = false;
+    let pasteDraft = '';
+    let savedTimer = 0;
+    const pendingSaves = new Map();
+
+    function flashSaved() {
+        const pill = win?.el.querySelector('[data-saved]');
+        if (!pill) return;
+        pill.classList.add('is-on');
+        clearTimeout(savedTimer);
+        savedTimer = setTimeout(() => pill.classList.remove('is-on'), 1600);
+    }
+
+    function flushPending() {
+        for (const [k, job] of pendingSaves) {
+            clearTimeout(job.timer);
+            pendingSaves.delete(k);
+            job.run();
+        }
+    }
+
+    function cancelPending(key) {
+        const job = pendingSaves.get(key);
+        if (job) { clearTimeout(job.timer); pendingSaves.delete(key); }
+    }
+
+    function scheduleSave(key, run, delay = 220) {
+        cancelPending(key);
+        const timer = setTimeout(() => {
+            pendingSaves.delete(key);
+            run();
+            flashSaved();
+        }, delay);
+        pendingSaves.set(key, { timer, run });
+    }
+
+    function grow(ta) {
+        if (!ta) return;
+        ta.style.height = 'auto';
+        ta.style.height = `${Math.min(300, Math.max(54, ta.scrollHeight + 2))}px`;
+    }
+
+    async function copyText(text, title = '복사했어', body = '') {
+        try {
+            await navigator.clipboard.writeText(text);
+            Kit.toast({ title, kind: 'ok', body });
+        } catch (_) {
+            const ta = Object.assign(document.createElement('textarea'), { value: text });
+            ta.style.cssText = 'position:fixed;opacity:0';
+            document.body.append(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            Kit.toast({ title, kind: 'ok', body });
+        }
+    }
 
     function open(which) {
         if (which) pane = which;
         if (win && Kit.windows.has('settings')) { win.raise(); draw(); return; }
-        win = Kit.window({ id: 'settings', cls: 'settings', title: '크랙 페인터 설정', sidebar: true, onClose: () => { win = null; stopListening?.(); stopListening = null; } });
+        win = Kit.window({
+            id: 'settings', cls: 'settings', title: '크랙 페인터 설정', sidebar: true,
+            onClose: () => { flushPending(); win = null; stopListening?.(); stopListening = null; }
+        });
         win.body.innerHTML = `
           <div class="settings-side">
             <div class="chrome" data-drag><div class="chrome-l"><div class="traffic"><i class="t-close" data-light="close" aria-label="닫기"></i><i class="t-off"></i><i class="t-off"></i></div></div></div>
             <nav class="settings-nav scroll">${PANES.map(p => `<button data-pane="${p.id}"><span class="nav-icon" style="background:${p.color}">${p.icon}</span>${p.label}</button>`).join('')}</nav>
           </div>
           <div class="settings-main">
-            <div class="chrome" data-drag><div class="chrome-l"></div><div class="chrome-c"><b></b></div><div class="chrome-r"></div></div>
+            <div class="chrome" data-drag><div class="chrome-l"></div><div class="chrome-c"><b></b></div><div class="chrome-r"><span class="saved-pill" data-saved>저장됨</span></div></div>
             <div class="settings-pane scroll"></div>
           </div>`;
         wire(win.el);
@@ -50,6 +111,7 @@ const Settings = (() => {
         const y = box.scrollTop;
         box.innerHTML = { api: apiPane, style: stylePane, chars: charsPane, room: roomPane, gen: genPane, storage: storagePane }[pane]();
         box.scrollTop = y;
+        box.querySelectorAll('textarea').forEach(grow);
         if (pane === 'storage') fillStorage();
     }
 
@@ -146,32 +208,98 @@ const Settings = (() => {
     }
 
     // ── 캐릭터 ─────────────────────────────────────────
+    function strayHtml(c) {
+        const stray = Tags.split(Tags.join([c.look, c.outfit])).filter(Tags.isFrame);
+        return stray.length
+            ? `<div class="hints"><div class="hint is-warn">${icon.warn}<span class="fill">작가·화풍 태그가 섞여 있어: <code>${esc(stray.join(', '))}</code><br>이건 그림 전체에 걸리는 태그라 캐릭터 칸이 아니라 베이스에 있어야 해.</span><button class="button" data-do="person-lift">스타일로 옮기기</button></div></div>`
+            : '';
+    }
+
+    function visibleChars(p, roomId, inRoom) {
+        const q = charQuery.trim().toLowerCase();
+        return p.characters
+            .map((c, idx) => ({ c, idx, on: Boolean(roomId && inRoom.has(c.id)) }))
+            .filter(({ c, on }) => {
+                if (charFilter === 'room' && roomId && !on) return false;
+                if (!q) return true;
+                return [c.name, ...(c.aliases || []), c.look, c.outfit].join(' ').toLowerCase().includes(q);
+            })
+            .sort((a, b) => Number(b.on) - Number(a.on) || a.idx - b.idx);
+    }
+
     function charsPane() {
         const p = Prefs.get();
         const roomId = Site.room();
-        const inRoom = new Set(p.rooms?.[roomId]?.chars || []);
+        const inRoom = Prefs.activeCharIds(roomId, p);
         const open_ = p.characters.find(x => x.id === person);
         if (open_) return personPane(open_, roomId, inRoom.has(open_.id));
-        const list = p.characters.length
-            ? `<div class="card people">${p.characters.map((x, i) => `
-                <button data-person="${esc(x.id)}"><span class="avatar" style="background:${AVATAR_COLORS[i % AVATAR_COLORS.length]}">${esc((x.name || '?').slice(0, 1))}</span>
-                  <span class="who"><b>${esc(x.name || '(이름 없음)')}</b><small class="is-mono">${esc(Tags.join([x.look, x.outfit]).slice(0, 80) || '외형 없음')}</small></span>
-                  ${roomId && inRoom.has(x.id) ? '<span class="tag is-blue">이 방</span>' : ''}<span class="chev">${icon.chevron}</span></button>`).join('')}</div>`
-            : '<div class="card"><div class="cell"><span class="cell-label dim">아직 없어. 등록 안 해도 AI가 엑스트라로 외형을 지어서 그리지만, 매번 달라져.</span></div></div>';
+
+        const shown = visibleChars(p, roomId, inRoom);
+        const pasteCard = pasteOpen ? `
+          <div class="card paste-box">
+            <div class="cell is-col">
+              <div class="line">
+                <b>텍스트 · JSON으로 한 번에 붙여넣기</b>
+                <span class="fill"></span>
+                <button class="button" data-do="paste-clipboard">${icon.paste}클립보드 읽기</button>
+                <button class="iconbutton is-small" data-do="paste-close" title="닫기">${icon.close}</button>
+              </div>
+              <textarea class="textarea is-mono" data-paste-text spellcheck="false" placeholder="지원 형식:&#10;1) 이름: 1boy, white hair, green eyes… (한 줄에 한 명씩)&#10;2) 복사 버튼으로 복사한 캐릭터 블록 / 여러 명&#10;3) 크랙 페인터 JSON · NAI 오토세이버 대기열 JSON&#10;4) 외형 태그 덩어리만 붙여넣기">${esc(pasteDraft)}</textarea>
+              <div class="line">
+                <span class="dim small fill">같은 이름이 있으면 내용을 업데이트하고, 새 인물은 이 방에 바로 켜 줘.</span>
+                <button class="button is-primary" data-do="paste-apply">등록하기</button>
+              </div>
+            </div>
+          </div>` : '';
+
+        const list = shown.length
+            ? `<div class="card people">${shown.map(({ c, idx, on }) => `
+                <div class="person-row">
+                  <button class="person-open" data-person="${esc(c.id)}">
+                    <span class="avatar" style="background:${AVATAR_COLORS[idx % AVATAR_COLORS.length]}">${esc((c.name || '?').slice(0, 1))}</span>
+                    <span class="who">
+                      <b>${esc(c.name || '(이름 없음)')}${c.aliases?.length ? `<span class="dim small">${esc(c.aliases.join(', '))}</span>` : ''}</b>
+                      <small class="is-mono">${esc(Tags.join([c.look, c.outfit]).slice(0, 90) || '외형 없음')}</small>
+                    </span>
+                  </button>
+                  <div class="person-acts">
+                    <button class="iconbutton is-small" data-do="row-copy" data-id="${esc(c.id)}" title="클립보드에 복사">${icon.copy}</button>
+                    <button class="iconbutton is-small" data-do="row-dup" data-id="${esc(c.id)}" title="복제">${icon.stack}</button>
+                    <button class="iconbutton is-small" data-do="row-del" data-id="${esc(c.id)}" title="삭제">${icon.bin}</button>
+                    ${roomId ? Kit.toggle(`room-${c.id}`, on) : ''}
+                  </div>
+                </div>`).join('')}</div>`
+            : `<div class="card"><div class="cell"><span class="cell-label dim">${p.characters.length ? '검색 조건에 맞는 인물이 없어.' : '아직 없어. [+ 새 인물]이나 [붙여넣기] / [JSON]으로 바로 추가해 봐.'}</span></div></div>`;
+
         return `
-          <p class="aside" style="margin:0 4px 14px">인물마다 <b>외형과 기본 의상</b>만 저장해. 자세·표정은 장면마다 AI가 채워. 등록한 인물은 채팅방별로 켜고 끌 수 있어.</p>
-          <div class="caption"><span>등록 인물 ${p.characters.length}명</span><span class="fill"></span><button class="button" data-do="person-new">${icon.add}새 인물</button></div>
-          ${list}`;
+          <div class="toolbar">
+            <button class="button is-primary" data-do="person-new">${icon.add}새 인물</button>
+            <button class="button" data-do="paste-toggle">${icon.paste}붙여넣기</button>
+            <button class="button" data-do="chars-file">${icon.upload}JSON 불러오기</button>
+            <input type="file" accept=".json,application/json" data-chars-file class="hide">
+            ${p.characters.length ? `<button class="button" data-do="chars-copy" title="보이는 인물 전부 복사">${icon.copy}복사</button>` : ''}
+            <span class="fill"></span>
+            ${roomId && p.characters.length ? Kit.seg('char-filter', [['all', `전체 ${p.characters.length}`], ['room', `이 방 ${inRoom.size}`]], charFilter, 'is-small') : ''}
+          </div>
+          ${pasteCard}
+          ${p.characters.length >= 4 ? `<div class="toolbar"><input class="input" data-char-search value="${esc(charQuery)}" placeholder="이름 · 별칭 · 태그 검색…"></div>` : ''}
+          ${list}
+          <p class="aside">목록에서 바로 복사 · 복제 · 삭제 · 이 방 켜기/끄기가 돼. 같은 스토리에서 새 채팅방을 열면 마지막으로 쓰던 인물을 자동으로 이어받아.</p>`;
     }
 
     function personPane(c, roomId, inRoom) {
-        const stray = Tags.split(Tags.join([c.look, c.outfit])).filter(Tags.isFrame);
         return `
-          <div class="line" style="margin-bottom:12px"><button class="button is-ghost" data-do="person-back">${icon.back}모든 인물</button><span class="fill"></span><button class="button is-danger" data-do="person-del">삭제</button></div>
+          <div class="line" style="margin-bottom:12px">
+            <button class="button is-ghost" data-do="person-back">${icon.back}모든 인물</button>
+            <span class="fill"></span>
+            <button class="button" data-do="person-copy">${icon.copy}복사</button>
+            <button class="button" data-do="person-dup">${icon.stack}복제</button>
+            <button class="button is-danger" data-do="person-del">삭제</button>
+          </div>
           <div class="card">
             ${row('이름', '채팅에 나오는 이름 그대로', `<input class="input" data-c="name" value="${v(c.name)}" style="max-width:260px">`)}
             ${row('별칭', '쉼표로 구분 · 성만, 애칭 등', `<input class="input" data-c="aliases" value="${v(c.aliases.join(', '))}" style="max-width:260px">`)}
-            ${roomId ? row('이 채팅방에서 사용', '', Kit.toggle('person-room', inRoom)) : ''}
+            ${roomId ? row('이 채팅방에서 사용', '같은 스토리의 다음 채팅방에서도 유지돼', Kit.toggle('person-room', inRoom)) : ''}
           </div>
           <div class="caption"><span>캐릭터 프롬프트</span><span class="layer-hint">${icon.person}char_captions</span></div>
           <div class="card">
@@ -179,8 +307,8 @@ const Settings = (() => {
             <div class="cell is-col"><span>기본 의상 · 장면에서 갈아입으면 AI가 바꿔</span><textarea class="textarea is-mono is-short" data-c="outfit" spellcheck="false" placeholder="white shirt, black skirt">${v(c.outfit)}</textarea></div>
             <div class="cell is-col"><span>이 인물만의 UC</span><input class="input is-mono" data-c="uc" spellcheck="false" value="${v(c.uc)}"></div>
           </div>
-          <p class="aside">입력하면 바로 저장돼. 따로 저장 버튼은 없어.</p>
-          ${stray.length ? `<div class="hints"><div class="hint is-warn">${icon.warn}<span class="fill">작가·화풍 태그가 섞여 있어: <code>${esc(stray.join(', '))}</code><br>이건 그림 전체에 걸리는 태그라 캐릭터 칸이 아니라 베이스에 있어야 해.</span><button class="button" data-do="person-lift">스타일로 옮기기</button></div></div>` : ''}`;
+          <p class="aside">치는 대로 자동 저장돼. 오른쪽 위 '저장됨' 표시가 뜨면 완료야.</p>
+          <div data-stray>${strayHtml(c)}</div>`;
     }
 
     // ── 이 채팅방 ──────────────────────────────────────
@@ -189,14 +317,19 @@ const Settings = (() => {
         if (!roomId) return '<div class="card"><div class="cell"><span class="cell-label dim">채팅방을 열면 방별 설정이 보여.</span></div></div>';
         const p = Prefs.get();
         const r = p.rooms[roomId] || {};
-        const inRoom = new Set(r.chars || []);
+        const inRoom = Prefs.activeCharIds(roomId, p);
         const peopleName = { auto: '자동', 1: '1명', 2: '최대 2명', 3: '최대 3명' }[p.scene.people] || '자동';
         const cast = p.characters.length
-            ? p.characters.map(c => row(esc(c.name), `<span class="is-mono">${esc(Tags.join([c.look, c.outfit]).slice(0, 70))}</span>`, Kit.toggle(`room-${c.id}`, inRoom.has(c.id)))).join('')
+            ? p.characters.map(c => row(esc(c.name || '(이름 없음)'), `<span class="is-mono">${esc(Tags.join([c.look, c.outfit]).slice(0, 70))}</span>`, Kit.toggle(`room-${c.id}`, inRoom.has(c.id)))).join('')
             : '<div class="cell"><span class="cell-label dim">등록한 인물이 없어.</span><button class="button" data-do="goto-chars">캐릭터 등록</button></div>';
         const focusChoices = [['', '자동'], ...p.characters.filter(c => inRoom.has(c.id)).map(c => [c.id, c.name])];
         return `
-          <div class="caption">이 방에 나오는 인물</div>
+          <div class="caption">
+            <span>이 방에 나오는 인물 (${inRoom.size}/${p.characters.length})</span>
+            <span class="fill"></span>
+            ${p.characters.length ? '<button class="button is-ghost" data-do="room-all-on">모두 켜기</button><button class="button is-ghost" data-do="room-all-off">모두 끄기</button>' : ''}
+            <button class="button" data-do="goto-chars">${icon.person}캐릭터 관리</button>
+          </div>
           <div class="card">${cast}</div>
           <div class="caption">인원</div>
           <div class="card">
@@ -371,6 +504,66 @@ const Settings = (() => {
         'room-people': (d, x) => { if (Site.room()) Prefs.room(d, Site.room()).people = x; }
     };
 
+    function duplicateChar(id, roomId, openAfter = false) {
+        const src = Prefs.get().characters.find(x => x.id === id);
+        if (!src) return;
+        const copyId = Prefs.newId('ch');
+        const sid = Site.storyPeek().id;
+        Prefs.edit(d => {
+            d.characters.push({
+                ...src,
+                id: copyId,
+                name: src.name ? `${src.name} (복사)` : '복사본',
+                aliases: [...(src.aliases || [])]
+            });
+            if (roomId) {
+                const on = Prefs.activeCharIds(roomId, d, sid);
+                on.add(copyId);
+                const next = [...on];
+                Prefs.room(d, roomId).chars = next;
+                if (sid) d.storyChars[sid] = next;
+            }
+        });
+        if (openAfter) person = copyId;
+        draw();
+        flashSaved();
+        Kit.toast({ title: `'${src.name || '인물'}' 복제했어`, kind: 'ok' });
+    }
+
+    function deleteChar(id) {
+        Prefs.edit(d => {
+            d.characters = d.characters.filter(x => x.id !== id);
+            for (const r of Object.values(d.rooms)) if (r.chars) r.chars = r.chars.filter(x => x !== id);
+            for (const sid of Object.keys(d.storyChars || {})) d.storyChars[sid] = d.storyChars[sid].filter(x => x !== id);
+        });
+        if (person === id) person = null;
+        draw();
+        flashSaved();
+    }
+
+    function applyParsedImport(res, roomId) {
+        if (!res.chars.length) {
+            Kit.toast({ title: '가져올 캐릭터를 찾지 못했어', kind: 'bad', body: '이름: 외형 태그, 복사한 캐릭터, 또는 JSON을 넣어줘.' });
+            return;
+        }
+        const r = Prefs.importChars(res.chars, { roomId, activate: true });
+        pasteOpen = false;
+        pasteDraft = '';
+        if (res.chars.length === 1 && !res.chars[0].name && r.ids[0]) person = r.ids[0];
+        draw();
+        flashSaved();
+        const msg = [r.added && `새로 ${r.added}명`, r.updated && `업데이트 ${r.updated}명`].filter(Boolean).join(' · ');
+        const actions = res.style?.pos ? [{
+            label: '기본 스타일도 적용',
+            onClick: () => {
+                Prefs.edit(d => { d.style = { pos: res.style.pos, neg: res.style.neg || d.style.neg }; });
+                draw();
+                Kit.toast({ title: '기본 스타일도 적용했어', kind: 'ok' });
+            }
+        }] : undefined;
+        Kit.toast({ title: `캐릭터 ${msg || '가져왔어'}`, kind: 'ok', body: roomId ? '이 방에서도 바로 켜 뒀어.' : '', actions, timeout: actions ? 9000 : 4500 });
+    }
+
     async function act(name, btn) {
         const roomId = Site.room();
         switch (name) {
@@ -440,25 +633,97 @@ const Settings = (() => {
                 break;
             case 'person-new': {
                 const id = Prefs.newId('ch');
+                const sid = Site.storyPeek().id;
                 Prefs.edit(d => {
                     d.characters.push({ id, name: '', aliases: [], look: '', outfit: '', uc: '' });
-                    if (roomId) { const r = Prefs.room(d, roomId); r.chars = [...(r.chars || []), id]; }
+                    if (roomId) {
+                        const on = Prefs.activeCharIds(roomId, d, sid);
+                        on.add(id);
+                        const next = [...on];
+                        Prefs.room(d, roomId).chars = next;
+                        if (sid) d.storyChars[sid] = next;
+                    }
                 });
                 person = id;
                 draw();
                 win.el.querySelector('[data-c="name"]')?.focus();
                 break;
             }
-            case 'person-back': person = null; draw(); break;
+            case 'paste-toggle':
+                pasteOpen = !pasteOpen;
+                draw();
+                if (pasteOpen) win.el.querySelector('[data-paste-text]')?.focus();
+                break;
+            case 'paste-close':
+                pasteOpen = false;
+                draw();
+                break;
+            case 'paste-clipboard':
+                try {
+                    const clip = await navigator.clipboard.readText();
+                    if (!clip.trim()) { Kit.toast({ title: '클립보드가 비어 있어' }); break; }
+                    pasteDraft = clip;
+                    const ta = win.el.querySelector('[data-paste-text]');
+                    if (ta) { ta.value = clip; grow(ta); ta.focus(); }
+                    Kit.toast({ title: '클립보드 내용을 넣었어', kind: 'ok', body: '확인하고 [등록하기]를 눌러줘.' });
+                } catch (_) {
+                    Kit.toast({ title: '클립보드 읽기 권한이 없어', body: '아래 입력칸에 직접 Ctrl+V로 붙여넣어 줘.' });
+                    win.el.querySelector('[data-paste-text]')?.focus();
+                }
+                break;
+            case 'paste-apply':
+                applyParsedImport(Chars.parse(pasteDraft), roomId);
+                break;
+            case 'chars-file':
+                win?.el.querySelector('[data-chars-file]')?.click();
+                break;
+            case 'chars-copy': {
+                const p = Prefs.get();
+                const inRoom = Prefs.activeCharIds(roomId, p);
+                const list = visibleChars(p, roomId, inRoom).map(x => x.c);
+                if (!list.length) break;
+                await copyText(Chars.format(list), `캐릭터 ${list.length}명 복사했어`, '다른 곳에서 [붙여넣기]로 바로 넣을 수 있어.');
+                break;
+            }
+            case 'row-copy': {
+                const c = Prefs.get().characters.find(x => x.id === btn.dataset.id);
+                if (c) await copyText(Chars.format(c), `'${c.name || '인물'}' 복사했어`, '[붙여넣기]에 넣으면 그대로 복원돼.');
+                break;
+            }
+            case 'row-dup':
+                duplicateChar(btn.dataset.id, roomId, false);
+                break;
+            case 'row-del':
+                if (!Kit.confirmTap(btn, '삭제')) return;
+                deleteChar(btn.dataset.id);
+                break;
+            case 'person-back': flushPending(); person = null; draw(); break;
+            case 'person-copy': {
+                flushPending();
+                const c = Prefs.get().characters.find(x => x.id === person);
+                if (c) await copyText(Chars.format(c), `'${c.name || '인물'}' 복사했어`, '[붙여넣기]에 넣으면 그대로 복원돼.');
+                break;
+            }
+            case 'person-dup':
+                flushPending();
+                if (person) duplicateChar(person, roomId, true);
+                break;
             case 'person-del': {
                 if (!Kit.confirmTap(btn, '모든 방에서 삭제')) return;
-                const id = person;
+                if (person) deleteChar(person);
+                break;
+            }
+            case 'room-all-on':
+            case 'room-all-off': {
+                if (!roomId) break;
+                const sid = Site.storyPeek().id;
                 Prefs.edit(d => {
-                    d.characters = d.characters.filter(x => x.id !== id);
-                    for (const r of Object.values(d.rooms)) if (r.chars) r.chars = r.chars.filter(x => x !== id);
+                    const next = name === 'room-all-on' ? d.characters.map(c => c.id) : [];
+                    Prefs.room(d, roomId).chars = next;
+                    if (sid) d.storyChars[sid] = next;
                 });
-                person = null;
                 draw();
+                flashSaved();
                 break;
             }
             case 'person-lift':
@@ -500,24 +765,54 @@ const Settings = (() => {
         }
     }
 
-    let keyTimer = 0;
+    function savePersonField(field, value) {
+        editPerson(c => { c[field] = field === 'aliases' ? value.split(',').map(a => a.trim()).filter(Boolean) : value; });
+        if (field === 'look' || field === 'outfit') {
+            const box = win?.el.querySelector('[data-stray]');
+            const cur = Prefs.get().characters.find(x => x.id === person);
+            if (box && cur) box.innerHTML = strayHtml(cur);
+        }
+    }
+
     function wire(el) {
-        // 키는 치는 대로 저장 (Esc로 창을 닫아도 남게)
+        // 모든 입력칸은 치는 대로 자동 저장 (포커스 안 날림, 창 닫아도 유지)
         el.addEventListener('input', ev => {
-            const field = ev.target.dataset.secret;
-            if (!field) return;
-            clearTimeout(keyTimer);
-            keyTimer = setTimeout(() => saveKey(field, ev.target.value), 400);
+            const t = ev.target;
+            const d = t.dataset;
+            const roomId = Site.room();
+            if (t.tagName === 'TEXTAREA') grow(t);
+            if ('pasteText' in d) {
+                pasteDraft = t.value;
+            } else if ('charSearch' in d) {
+                charQuery = t.value;
+                const pos = t.selectionStart;
+                draw();
+                const again = win?.el.querySelector('[data-char-search]');
+                if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+            } else if (d.secret) {
+                scheduleSave(`secret:${d.secret}`, () => saveKey(d.secret, t.value), 350);
+            } else if (d.c) {
+                const val = t.value;
+                scheduleSave(`c:${person}:${d.c}`, () => savePersonField(d.c, val));
+            } else if (d.k && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) {
+                const val = 'num' in d ? Number(t.value) : t.value;
+                scheduleSave(`k:${d.k}`, () => Prefs.edit(p => assign(p, d.k, val)));
+            } else if (d.room && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) {
+                const val = t.value;
+                if (roomId) scheduleSave(`room:${roomId}:${d.room}`, () => Prefs.edit(p => { p.rooms[roomId] = { ...(p.rooms[roomId] || {}), [d.room]: val }; }));
+            }
         });
         el.addEventListener('click', ev => {
             const nav = ev.target.closest('[data-pane]');
-            if (nav) { pane = nav.dataset.pane; person = null; draw(); return; }
+            if (nav) { flushPending(); pane = nav.dataset.pane; person = null; draw(); return; }
             const who = ev.target.closest('[data-person]');
-            if (who) { person = who.dataset.person; draw(); return; }
+            if (who) { flushPending(); person = who.dataset.person; draw(); return; }
             const seg = ev.target.closest('.segmented button');
             if (seg) {
-                const set = SEGMENTS[seg.parentElement.dataset.seg];
-                if (set) Prefs.edit(d => set(d, seg.dataset.v));
+                const key = seg.parentElement.dataset.seg;
+                if (key === 'char-filter') { charFilter = seg.dataset.v; draw(); return; }
+                const set = SEGMENTS[key];
+                if (set) { Prefs.edit(d => set(d, seg.dataset.v)); flashSaved(); }
                 draw();
                 return;
             }
@@ -528,7 +823,17 @@ const Settings = (() => {
             const t = ev.target;
             const d = t.dataset;
             const roomId = Site.room();
-            if ('backupFile' in d) {
+            if ('charsFile' in d) {
+                const file = t.files?.[0];
+                t.value = '';
+                if (!file) return;
+                try {
+                    const data = JSON.parse(await file.text());
+                    applyParsedImport(Chars.fromJson(data), roomId);
+                } catch (e) {
+                    Kit.toast({ title: 'JSON을 읽지 못했어', kind: 'bad', body: String(e?.message || e) });
+                }
+            } else if ('backupFile' in d) {
                 const file = t.files?.[0];
                 t.value = '';
                 if (!file) return;
@@ -547,17 +852,22 @@ const Settings = (() => {
                     Kit.toast({ title: '백업을 불러오지 못했어', kind: 'bad', body: String(e?.message || e) });
                 }
             } else if (d.secret) {
-                clearTimeout(keyTimer);
+                cancelPending(`secret:${d.secret}`);
                 saveKey(d.secret, t.value);
+                flashSaved();
             } else if (d.k) {
+                cancelPending(`k:${d.k}`);
                 const value = 'num' in d ? Number(t.value) : t.value;
                 Prefs.edit(p => assign(p, d.k, value));
+                flashSaved();
                 if (d.k === 'model') draw();
             } else if (d.c) {
-                editPerson(c => { c[d.c] = d.c === 'aliases' ? t.value.split(',').map(a => a.trim()).filter(Boolean) : t.value; });
-                if (d.c === 'look' || d.c === 'outfit') draw();
+                cancelPending(`c:${person}:${d.c}`);
+                savePersonField(d.c, t.value);
+                flashSaved();
             } else if (d.room) {
-                if (roomId) Prefs.edit(p => { p.rooms[roomId] = { ...(p.rooms[roomId] || {}), [d.room]: t.value }; });
+                cancelPending(`room:${roomId}:${d.room}`);
+                if (roomId) { Prefs.edit(p => { p.rooms[roomId] = { ...(p.rooms[roomId] || {}), [d.room]: t.value }; }); flashSaved(); }
             } else if (d.sw) {
                 toggled(d.sw, t.checked, roomId);
             }
@@ -570,18 +880,18 @@ const Settings = (() => {
         } else if (name.startsWith('folder-')) {
             const key = name.slice(7);
             Prefs.edit(p => { p.folder[key] = on; });
+            flashSaved();
             if (key === 'enabled' && on) Disk.status().then(st => { if (!st.set) win?.el.querySelector('[data-do="folder-pick"]')?.click(); });
         } else if (name === 'qualityV45' || name === 'useCoords') {
             Prefs.edit(p => { p.gen[name] = on; });
+            flashSaved();
         } else if (name === 'person-room' || name.startsWith('room-')) {
             if (!roomId) return;
             const id = name === 'person-room' ? person : name.slice(5);
-            Prefs.edit(p => {
-                const r = Prefs.room(p, roomId);
-                const ids = new Set(r.chars || []);
-                if (on) ids.add(id); else ids.delete(id);
-                r.chars = [...ids];
-            });
+            Prefs.setRoomChar(roomId, id, on);
+            flashSaved();
+            if (pane === 'chars' && !person) draw();
+            if (pane === 'room') draw();
         }
     }
 

@@ -45,6 +45,7 @@ const Prefs = (() => {
             presets: [],
             characters: [],
             rooms: {},
+            storyChars: {},
             ui: { contextTurns: 4 },
             scene: { people: 'auto', camera: 'pov' },
             folder: { enabled: false, perRoom: true, download: false }
@@ -74,6 +75,7 @@ const Prefs = (() => {
         out.presets = list(s.presets);
         out.characters = list(s.characters).map(person);
         out.rooms = s.rooms && typeof s.rooms === 'object' ? s.rooms : {};
+        out.storyChars = s.storyChars && typeof s.storyChars === 'object' ? s.storyChars : {};
         if (!Models.ALL[out.model]) out.model = Models.DEFAULT;
         return out;
     }
@@ -108,15 +110,76 @@ const Prefs = (() => {
         }
     } catch (_) { /* 리스너 없는 환경 */ }
 
+    /** 이 채팅방(또는 같은 스토리 기본값)에서 켠 인물 id 집합 */
+    function activeCharIds(roomId, s = get(), storyId = '') {
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        const r = roomId ? s.rooms?.[roomId] : null;
+        if (r && Array.isArray(r.chars)) return new Set(r.chars);
+        if (sid && Array.isArray(s.storyChars?.[sid])) return new Set(s.storyChars[sid]);
+        return new Set();
+    }
+
     /** 이 채팅방에서 켠 등록 인물 */
-    function cast(roomId, s = get()) {
-        const on = new Set(s.rooms?.[roomId]?.chars || []);
+    function cast(roomId, s = get(), storyId = '') {
+        const on = activeCharIds(roomId, s, storyId);
         return s.characters.filter(c => on.has(c.id));
     }
 
     function room(s, roomId) {
         if (!s.rooms[roomId]) s.rooms[roomId] = {};
         return s.rooms[roomId];
+    }
+
+    /** 방(및 같은 스토리 기본 캐스트)의 인물 켜기/끄기 */
+    function setRoomChar(roomId, charId, on, storyId = '') {
+        if (!roomId) return;
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        edit(p => {
+            const ids = activeCharIds(roomId, p, sid);
+            if (on) ids.add(charId); else ids.delete(charId);
+            const next = [...ids];
+            room(p, roomId).chars = next;
+            if (sid) p.storyChars[sid] = next;
+        });
+    }
+
+    /** 여러 인물을 한 번에 병합 등록 (같은 이름이면 갱신, 새 인물이면 추가). */
+    function importChars(items, { roomId = '', storyId = '', activate = true } = {}) {
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        let added = 0;
+        let updated = 0;
+        const ids = [];
+        edit(d => {
+            for (const raw of list(items)) {
+                const c = person(raw);
+                if (!c.name && !c.look && !c.outfit) continue;
+                const idx = c.name ? d.characters.findIndex(x => x.name && x.name === c.name) : -1;
+                if (idx >= 0) {
+                    const prev = d.characters[idx];
+                    d.characters[idx] = {
+                        ...prev,
+                        aliases: c.aliases.length ? c.aliases : prev.aliases,
+                        look: c.look || prev.look,
+                        outfit: c.outfit || prev.outfit,
+                        uc: c.uc || prev.uc
+                    };
+                    ids.push(prev.id);
+                    updated += 1;
+                } else {
+                    d.characters.push(c);
+                    ids.push(c.id);
+                    added += 1;
+                }
+            }
+            if (activate && roomId && ids.length) {
+                const on = activeCharIds(roomId, d, sid);
+                for (const id of ids) on.add(id);
+                const next = [...on];
+                room(d, roomId).chars = next;
+                if (sid) d.storyChars[sid] = next;
+            }
+        });
+        return { added, updated, ids };
     }
 
     // ── 설정 백업 · 복원 ────────────────────────────────
@@ -191,6 +254,9 @@ const Prefs = (() => {
                     draft.rooms[roomId] = { ...(draft.rooms[roomId] || {}), ...next };
                     counts.rooms += 1;
                 }
+                for (const [sid, arr] of Object.entries(incoming.storyChars || {})) {
+                    if (Array.isArray(arr)) draft.storyChars[sid] = [...new Set(arr.map(id => idMap.get(id) || id))];
+                }
             });
         }
         if (data.keys && typeof data.keys === 'object') {
@@ -205,5 +271,5 @@ const Prefs = (() => {
         return counts;
     }
 
-    return { get, edit, keys, setKey, backup, restore, subscribe, notify, cast, room, newId };
+    return { get, edit, keys, setKey, backup, restore, subscribe, notify, activeCharIds, cast, room, setRoomChar, importChars, newId };
 })();

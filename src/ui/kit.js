@@ -31,7 +31,10 @@ const Kit = (() => {
         check: svg('<path d="m5 12 5 5 9-10"/>', 'stroke-width="2.4"'),
         chevron: svg('<path d="m9 6 6 6-6 6"/>', 'stroke-width="2.6"'),
         pin: svg('<path d="m5 12 5 5 9-10"/>', 'stroke-width="3.4"'),
-        stack: svg('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>')
+        stack: svg('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
+        copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+        paste: svg('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>'),
+        upload: svg('<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>')
     };
 
     // ── 무대 (Shadow DOM) ─────────────────────────────────

@@ -1,7 +1,7 @@
 // node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Tags, Compose, Plan, Nai, loadPrefsAndAnalyst } from './load.mjs';
+import { Tags, Compose, Plan, Nai, Chars, loadPrefsAndAnalyst } from './load.mjs';
 
 const V5 = 'nai-diffusion-5-full';
 const V45 = 'nai-diffusion-4-5-full';
@@ -276,4 +276,63 @@ test('카메라 기본값: 2::pov, portrait, candid shot:: 적용 및 중복 제
         neg: ''
     }, V5);
     assert.match(built.base, /1girl, solo, 2::pov, portrait, candid shot::, indoors, warm lighting/);
+});
+
+test('캐릭터 복사·붙여넣기 파서 (블록, 한 줄, NAI 오토세이버 JSON, 태그 덩어리)', () => {
+    const formatted = Chars.format([
+        { name: '소랑', aliases: ['랑이'], look: '1boy, white hair, green eyes', outfit: 'black coat', uc: 'beard' },
+        { name: '이안', aliases: [], look: '1boy, silver hair', outfit: '', uc: '' }
+    ]);
+    const parsed = Chars.parse(formatted);
+    assert.equal(parsed.chars.length, 2);
+    assert.deepEqual(parsed.chars[0], { name: '소랑', aliases: ['랑이'], look: '1boy, white hair, green eyes', outfit: 'black coat', uc: 'beard' });
+    assert.equal(parsed.chars[1].name, '이안');
+
+    // 한 줄씩 이름: 태그
+    const lines = Chars.parse('민지: 1girl, black hair\n준호: 1boy, short hair');
+    assert.equal(lines.chars.length, 2);
+    assert.equal(lines.chars[0].name, '민지');
+    assert.equal(lines.chars[1].look, '1boy, short hair');
+
+    // 순수 태그 덩어리 (artist: 나 2::...:: 는 이름으로 오인하지 않음)
+    const raw = Chars.parse('1boy, 2::broad shoulders::, white hair, green eyes');
+    assert.equal(raw.chars.length, 1);
+    assert.equal(raw.chars[0].name, '');
+    assert.match(raw.chars[0].look, /broad shoulders/);
+
+    // NAI 오토세이버 대기열 JSON: 여러 장면에서 공통 외형만 추출
+    const nai = Chars.fromJson({
+        app: 'NAI-Auto-Saver',
+        queue: {
+            items: [
+                { title: '소랑_기쁨', basePrompt: 'artist:foo, masterpiece', baseNegativePrompt: 'lowres', characterPrompt: 'solo, 1boy, white hair, green eyes, smile, cafe', negativePrompt: 'beard', axes: { char: '소랑' } },
+                { title: '소랑_분노', basePrompt: 'artist:foo, masterpiece', baseNegativePrompt: 'lowres', characterPrompt: 'solo, 1boy, white hair, green eyes, angry, bedroom', negativePrompt: 'beard', axes: { char: '소랑' } }
+            ]
+        }
+    });
+    assert.equal(nai.chars.length, 1);
+    assert.equal(nai.chars[0].name, '소랑');
+    assert.equal(nai.chars[0].look, '1boy, white hair, green eyes');
+    assert.equal(nai.chars[0].uc, 'beard');
+    assert.equal(nai.style.pos, 'artist:foo, masterpiece');
+});
+
+test('캐릭터 일괄 등록 및 같은 스토리 새 채팅방 캐스트 자동 상속', () => {
+    const { Prefs } = loadPrefsAndAnalyst();
+    const res = Prefs.importChars([
+        { name: '소랑', look: '1boy, white hair' },
+        { name: '이안', look: '1boy, silver hair' }
+    ], { roomId: 'room1', storyId: 'story_kim', activate: true });
+    assert.equal(res.added, 2);
+    assert.equal(Prefs.cast('room1', Prefs.get(), 'story_kim').length, 2);
+    // 같은 스토리의 새 채팅방 room2에서도 자동으로 켜진다
+    assert.equal(Prefs.cast('room2', Prefs.get(), 'story_kim').length, 2);
+    // 다른 스토리의 방에는 안 켜진다
+    assert.equal(Prefs.cast('room3', Prefs.get(), 'story_other').length, 0);
+    // 같은 이름으로 다시 가져오면 중복 추가 대신 업데이트
+    const res2 = Prefs.importChars([{ name: '소랑', outfit: 'black suit' }], { roomId: 'room1', storyId: 'story_kim', activate: true });
+    assert.equal(res2.added, 0);
+    assert.equal(res2.updated, 1);
+    assert.equal(Prefs.get().characters.find(c => c.name === '소랑').look, '1boy, white hair');
+    assert.equal(Prefs.get().characters.find(c => c.name === '소랑').outfit, 'black suit');
 });

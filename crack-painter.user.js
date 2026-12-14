@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         크랙 페인터
 // @namespace    https://github.com/w7k4x9/crack-painter
-// @version      2.3.2
+// @version      2.4.0
 // @description  크랙(crack.wrtn.ai) 채팅 장면을 NovelAI 삽화로. 작가·화풍은 베이스, 인물은 캐릭터 칸으로 정확히 나눠 보냄.
 // @author       w7k4x9
 // @match        https://crack.wrtn.ai/*
@@ -27,9 +27,9 @@
 (() => {
 'use strict';
 
-const VERSION = "2.3.2";
+const VERSION = "2.4.0";
 
-const SHELL_CSS = "/* 크랙 페인터 · 창과 컨트롤 (Shadow DOM 안). macOS 느낌. */\r\n:host { all: initial; }\r\n\r\n/* ── 색과 글꼴 ───────────────────────────────────────── */\r\n.shell {\r\n  --font: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", \"Pretendard Variable\", Pretendard, \"Noto Sans KR\", system-ui, sans-serif;\r\n  --mono: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace;\r\n  --accent: #007aff; --accent-soft: rgba(0, 122, 255, .14); --ring: rgba(0, 122, 255, .38);\r\n  --text: #1d1d1f; --text2: #6e6e73; --text3: #a1a1a6;\r\n  --win: rgba(246, 246, 248, .92); --win-solid: #f6f6f8;\r\n  --bar: rgba(236, 236, 240, .78); --side: rgba(232, 232, 237, .72); --stage: #e9e9ee;\r\n  --card: #fff; --field: #fff; --btn: #fff; --btn-hover: #f4f4f6;\r\n  --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .16);\r\n  --track: rgba(0, 0, 0, .065); --hover: rgba(0, 0, 0, .045);\r\n  --shadow: 0 0 0 .5px rgba(0, 0, 0, .22), 0 24px 70px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .12);\r\n  --ctl: 0 .5px 1.5px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .08);\r\n  --red: #ff3b30; --orange: #ff9500; --green: #28cd41; --yellow: #ffcc00; --purple: #af52de; --teal: #30b0c7; --pink: #ff2d55;\r\n  font: 13px/1.38 var(--font);\r\n  letter-spacing: -.003em;\r\n  color: var(--text);\r\n  -webkit-font-smoothing: antialiased;\r\n}\r\n.shell.dark {\r\n  --accent: #0a84ff; --accent-soft: rgba(10, 132, 255, .22); --ring: rgba(10, 132, 255, .5);\r\n  --text: #f5f5f7; --text2: #a1a1a6; --text3: #6e6e73;\r\n  --win: rgba(36, 36, 40, .9); --win-solid: #242428;\r\n  --bar: rgba(44, 44, 48, .82); --side: rgba(40, 40, 44, .7); --stage: #1b1b1e;\r\n  --card: rgba(255, 255, 255, .055); --field: rgba(255, 255, 255, .07); --btn: rgba(255, 255, 255, .12); --btn-hover: rgba(255, 255, 255, .17);\r\n  --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .16);\r\n  --track: rgba(255, 255, 255, .09); --hover: rgba(255, 255, 255, .06);\r\n  --shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 0 0 1px rgba(0, 0, 0, .6), 0 24px 70px rgba(0, 0, 0, .55);\r\n  --ctl: 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 1px rgba(0, 0, 0, .3);\r\n  --red: #ff453a; --orange: #ff9f0a; --green: #32d74b; --yellow: #ffd60a; --purple: #bf5af2; --teal: #40c8e0; --pink: #ff375f;\r\n}\r\n*, *::before, *::after { box-sizing: border-box; }\r\nbutton, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }\r\nsvg { display: block; }\r\n.hide { display: none !important; }\r\n.dim { color: var(--text2); }\r\n.small { font-size: 11px; }\r\n.fill { flex: 1; }\r\n.line { display: flex; align-items: center; gap: 8px; }\r\n.scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }\r\n.scroll::-webkit-scrollbar { width: 10px; height: 10px; }\r\n.scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--line-strong); background-clip: content-box; }\r\n@keyframes appear { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }\r\n@keyframes fade-in { from { opacity: 0; } }\r\n\r\n/* ── 창 ─────────────────────────────────────────────── */\r\n.stage-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }\r\n.scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(0, 0, 0, .18); animation: fade-in .18s ease; }\r\n.shell.dark .scrim { background: rgba(0, 0, 0, .35); }\r\n.window {\r\n  position: fixed; display: flex; flex-direction: column; min-width: 320px; min-height: 240px;\r\n  pointer-events: auto; overflow: hidden; border-radius: 12px;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);\r\n  animation: appear .22s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.window.is-zoomed { inset: 12px !important; width: auto !important; height: auto !important; }\r\n.window-body { flex: 1; min-height: 0; }\r\n\r\n.chrome {\r\n  flex: none; height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;\r\n  padding: 0 14px 0 16px; background: var(--bar); border-bottom: .5px solid var(--line-strong);\r\n  user-select: none; cursor: default; touch-action: none;\r\n}\r\n.chrome-l, .chrome-r { display: flex; align-items: center; gap: 8px; min-width: 0; }\r\n.chrome-r { justify-content: flex-end; }\r\n.chrome-r .dropdown { max-width: 170px; }\r\n.chrome-c { min-width: 0; text-align: center; }\r\n.chrome-c b, .chrome-c small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\r\n.chrome-c b { font-size: 13px; font-weight: 600; }\r\n.chrome-c small { margin-top: 1px; font-size: 11px; color: var(--text2); }\r\n.traffic { display: flex; gap: 8px; margin-right: 6px; }\r\n.traffic i { width: 12px; height: 12px; border-radius: 50%; border: .5px solid rgba(0, 0, 0, .18); cursor: pointer; }\r\n.traffic .t-close { background: #ff5f57; }\r\n.traffic .t-zoom { background: #28c840; }\r\n.traffic i:hover { filter: brightness(.92); }\r\n.traffic .t-off { background: var(--track); cursor: default; }\r\n\r\n/* ── 버튼 ─────────────────────────────────────────── */\r\n.button {\r\n  display: inline-flex; align-items: center; justify-content: center; gap: 5px;\r\n  height: 24px; padding: 0 10px; border: 0; border-radius: 6px;\r\n  background: var(--btn); box-shadow: var(--ctl);\r\n  font-size: 13px; font-weight: 500; white-space: nowrap; cursor: default;\r\n}\r\na.button { color: inherit; text-decoration: none; }\r\n.button:hover { background: var(--btn-hover); }\r\n.button:active { filter: brightness(.94); }\r\n.button:disabled { opacity: .45; pointer-events: none; }\r\n.button svg { width: 14px; height: 14px; }\r\n.button.is-primary {\r\n  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));\r\n  box-shadow: 0 .5px 1px rgba(0, 0, 0, .25), inset 0 .5px 0 rgba(255, 255, 255, .25);\r\n}\r\n.button.is-primary:hover { background: var(--accent); }\r\n.button.is-danger { color: var(--red); }\r\n.button.is-ghost { background: transparent; box-shadow: none; }\r\n.button.is-ghost:hover { background: var(--hover); }\r\n.button.is-large { height: 28px; padding: 0 14px; border-radius: 7px; }\r\n.button.is-armed, .iconbutton.is-armed { width: auto; gap: 4px; padding: 0 8px; background: var(--red) !important; color: #fff !important; font-size: 12px; font-weight: 600; }\r\n.iconbutton.is-armed svg { width: 13px; height: 13px; }\r\n.iconbutton {\r\n  display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;\r\n  background: transparent; color: var(--text2); cursor: default;\r\n}\r\n.iconbutton:hover { background: var(--hover); color: var(--text); }\r\n.iconbutton svg { width: 16px; height: 16px; }\r\n.iconbutton.is-small { width: 22px; height: 22px; }\r\n.iconbutton.is-small svg { width: 13px; height: 13px; }\r\n.keys { margin-left: 2px; font-size: 11px; opacity: .75; }\r\n\r\n/* ── 입력 ─────────────────────────────────────────── */\r\n.input, .textarea, .dropdown {\r\n  width: 100%; min-height: 24px; padding: 4px 8px; border: 0; outline: 0; border-radius: 6px;\r\n  background: var(--field); box-shadow: var(--ctl); transition: box-shadow .12s;\r\n}\r\n.input:focus, .textarea:focus, .dropdown:focus { box-shadow: 0 0 0 .5px var(--accent), 0 0 0 3.5px var(--ring); }\r\n.input::placeholder, .textarea::placeholder { color: var(--text3); }\r\n.textarea { display: block; min-height: 54px; padding: 6px 8px; resize: vertical; font: 12.5px/1.45 var(--font); }\r\n.textarea.is-short { min-height: 38px; }\r\n.is-mono.textarea, .is-mono.input { font-family: var(--mono); font-size: 12px; }\r\n.input.is-num { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }\r\n.dropdown {\r\n  height: 24px; min-height: 0; padding-right: 26px; appearance: none; -webkit-appearance: none; cursor: default;\r\n  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.5 4 1.5l3 3M1 7.5l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");\r\n  background-repeat: no-repeat; background-position: right 8px center;\r\n}\r\n.shell.dark .dropdown option { background: #2c2c30; }\r\n\r\n.segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--track); }\r\n.segmented button {\r\n  height: 20px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent;\r\n  font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--text); cursor: default;\r\n}\r\n.segmented button.is-on { background: var(--btn); box-shadow: var(--ctl); }\r\n.shell.dark .segmented button.is-on { background: rgba(255, 255, 255, .2); }\r\n.segmented.is-small button { height: 18px; padding: 0 7px; font-size: 11px; }\r\n\r\n.toggle { position: relative; flex: none; width: 32px; height: 19px; }\r\n.toggle input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: default; }\r\n.toggle span { position: absolute; inset: 0; border-radius: 99px; background: var(--track); box-shadow: inset 0 0 0 .5px var(--line); transition: background .2s; }\r\n.toggle span::after {\r\n  content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;\r\n  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.3, .7, .4, 1.2);\r\n}\r\n.toggle input:checked + span { background: var(--accent); }\r\n.toggle input:checked + span::after { transform: translateX(13px); }\r\n\r\n.tag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; white-space: nowrap; background: var(--track); color: var(--text2); }\r\n.tag.is-blue { background: var(--accent-soft); color: var(--accent); }\r\n.tag.is-orange { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }\r\n\r\n/* ── 목록 카드 (시스템 설정처럼) ─────────────────────── */\r\n.caption { display: flex; align-items: center; gap: 6px; margin: 18px 4px 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.caption:first-child { margin-top: 0; }\r\n.caption .fill + * { font-weight: 500; }\r\n.card { border-radius: 10px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.card > .cell { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 9px 12px; }\r\n.card > .cell + .cell::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--line); }\r\n.card > .cell.is-col { flex-direction: column; align-items: stretch; gap: 6px; }\r\n.cell-label { flex: 1; min-width: 0; }\r\n.cell-label b { display: block; font-weight: 500; }\r\n.cell-label small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--text2); }\r\n.aside { margin: 6px 4px 0; font-size: 11.5px; line-height: 1.45; color: var(--text2); }\r\n.aside code { padding: 0 4px; border-radius: 4px; background: var(--track); font: 11px var(--mono); }\r\n\r\n/* ── 스튜디오 ─────────────────────────────────────── */\r\n.studio { width: min(1180px, calc(100vw - 32px)); height: min(820px, calc(100vh - 32px)); }\r\n.studio .window-body { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(380px, 460px); }\r\n.stage { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.canvas { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden; }\r\n.canvas img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 .5px var(--line); cursor: zoom-in; }\r\n.empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 280px; text-align: center; color: var(--text3); }\r\n.empty-state svg { width: 44px; height: 44px; opacity: .6; }\r\n.empty-state b { font-size: 14px; font-weight: 600; color: var(--text2); }\r\n.busy {\r\n  position: absolute; inset: 0; display: grid; place-items: center;\r\n  background: color-mix(in srgb, var(--stage) 55%, transparent);\r\n  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);\r\n}\r\n.busy-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 220px; padding: 18px 22px; border-radius: 14px; background: var(--win); box-shadow: var(--shadow); }\r\n.spinner { position: relative; width: 22px; height: 22px; }\r\n.spinner i { position: absolute; left: 10px; top: 1px; width: 2.2px; height: 6px; border-radius: 2px; background: var(--text2); transform-origin: 1.1px 10px; animation: tick 1s linear infinite; }\r\n@keyframes tick { from { opacity: 1; } to { opacity: .15; } }\r\n.strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; overflow-x: auto; background: var(--bar); border-top: .5px solid var(--line); }\r\n.thumb { position: relative; flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; background: var(--track); box-shadow: 0 0 0 .5px var(--line); cursor: default; }\r\n.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }\r\n.thumb.is-on { box-shadow: 0 0 0 2px var(--accent); }\r\n.pin { position: absolute; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }\r\n.thumb .pin { right: 2px; bottom: 2px; width: 12px; height: 12px; }\r\n.thumb .pin svg { width: 8px; height: 8px; }\r\n.strip-tools { display: flex; gap: 2px; margin-left: auto; }\r\n\r\n.panel { display: flex; flex-direction: column; min-height: 0; background: var(--win); }\r\n.panel-scroll { flex: 1; padding: 14px 16px 24px; }\r\n.panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n.block { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 12px; }\r\n.block + .block { border-top: .5px solid var(--line); }\r\n.block-head { display: flex; align-items: center; gap: 7px; min-height: 22px; }\r\n.block-name { font-size: 13px; font-weight: 600; }\r\n.swatch { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }\r\n.block-head .tokens { margin-left: auto; font-variant-numeric: tabular-nums; }\r\n.sublabel { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.sublabel .dim { font-weight: 400; }\r\n.block.is-off > :not(.block-head) { display: none; }\r\n.block.is-off .block-name { color: var(--text3); }\r\n.layer-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text2); }\r\n.layer-hint svg { width: 11px; height: 11px; }\r\n\r\n.hints { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }\r\n.hint { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.hint svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--accent); }\r\n.hint.is-warn svg { color: var(--orange); }\r\n.hint.is-error svg { color: var(--red); }\r\n.hint code { font: 11px var(--mono); }\r\n\r\ndetails > summary { list-style: none; cursor: default; }\r\ndetails > summary::-webkit-details-marker { display: none; }\r\ndetails > summary svg { width: 10px; height: 10px; transition: transform .15s; }\r\ndetails[open] > summary svg { transform: rotate(90deg); }\r\ndetails.more > summary { margin-top: 18px; }\r\ndetails.payload { margin-top: 12px; }\r\ndetails.payload > summary { display: flex; align-items: center; gap: 4px; padding: 4px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\ndetails.payload pre {\r\n  max-height: 320px; overflow: auto; margin: 4px 0 0; padding: 10px 12px; border-radius: 8px;\r\n  white-space: pre-wrap; word-break: break-word; font: 11px/1.5 var(--mono);\r\n  background: var(--card); box-shadow: 0 0 0 .5px var(--line);\r\n}\r\ndetails.payload pre .key { color: var(--purple); }\r\n\r\n.gauge { display: flex; flex-direction: column; gap: 4px; }\r\n.gauge-bar { display: flex; height: 6px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.gauge-bar i { display: block; height: 100%; background: var(--c); }\r\n.gauge-bar i + i { box-shadow: -1px 0 0 var(--win-solid); }\r\n.gauge-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }\r\n.gauge-legend span { display: inline-flex; align-items: center; gap: 4px; }\r\n.gauge-legend span::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--c); }\r\n.gauge-legend .gauge-total { margin-left: auto; font-weight: 600; color: var(--text); }\r\n.gauge.is-over .gauge-total { color: var(--red); }\r\n.k-style { --c: var(--purple); } .k-scene { --c: var(--accent); }\r\n.k-0 { --c: var(--orange); } .k-1 { --c: var(--green); } .k-2 { --c: var(--pink); } .k-3 { --c: var(--teal); } .k-4 { --c: var(--yellow); } .k-5 { --c: #8e8e93; }\r\n\r\n/* ── 팝오버 ──────────────────────────────────────── */\r\n.popover {\r\n  position: fixed; z-index: 5; min-width: 200px; max-width: 320px; max-height: 60vh; overflow: auto; padding: 5px;\r\n  pointer-events: auto; border-radius: 9px; background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: fade-in .1s;\r\n}\r\n.popover > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; padding: 4px 10px; border: 0; border-radius: 5px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\r\n.popover > button small { display: block; font-size: 11px; color: var(--text2); }\r\n.popover > button:hover { background: var(--accent); color: #fff; }\r\n.popover > button:hover small { color: rgba(255, 255, 255, .8); }\r\n.popover hr { margin: 4px 8px; border: 0; border-top: .5px solid var(--line-strong); }\r\n.popover-head { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.popover-ask { min-width: 300px; }\r\n.popover-ask .line { padding: 4px 6px 6px; }\r\n.popover-ask .input { flex: 1; min-width: 0; }\r\n.popover-ask .button { flex: none; padding: 0 12px; }\r\n\r\n/* ── 설정 ─────────────────────────────────────────── */\r\n.settings { width: min(860px, calc(100vw - 32px)); height: min(640px, calc(100vh - 32px)); }\r\n.settings .window-body { display: grid; grid-template-columns: 210px 1fr; }\r\n.settings-side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: .5px solid var(--line-strong); }\r\n.settings-side .chrome { grid-template-columns: auto 1fr; background: transparent; border: 0; }\r\n.settings-nav { display: flex; flex-direction: column; gap: 1px; padding: 4px 10px 12px; }\r\n.settings-nav button { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\r\n.settings-nav button:hover { background: var(--hover); }\r\n.settings-nav button.is-on { background: var(--accent); color: #fff; }\r\n.nav-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: #fff; }\r\n.nav-icon svg { width: 12px; height: 12px; }\r\n.settings-main { display: flex; flex-direction: column; min-height: 0; }\r\n.settings-main .chrome { grid-template-columns: auto 1fr auto; }\r\n.settings-main .chrome-c { text-align: left; }\r\n.settings-main .chrome-c b { font-size: 15px; font-weight: 700; }\r\n.settings-pane { flex: 1; padding: 6px 24px 28px; }\r\n.ok-text { color: var(--green); }\r\n.warn-text { color: var(--orange); }\r\n.bad-text { color: var(--red); }\r\n.people { display: flex; flex-direction: column; }\r\n.people button { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 0; background: transparent; text-align: left; cursor: default; }\r\n.people button + button::before { content: ''; position: absolute; top: 0; left: 46px; right: 0; border-top: .5px solid var(--line); }\r\n.people button:hover { background: var(--hover); }\r\n.people button:first-child { border-radius: 10px 10px 0 0; }\r\n.people button:last-child { border-radius: 0 0 10px 10px; }\r\n.people .who { flex: 1; min-width: 0; }\r\n.people .who b { display: block; font-weight: 500; }\r\n.people .who small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; color: var(--text2); }\r\n.avatar { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }\r\n.chev { flex: none; width: 8px; height: 13px; color: var(--text3); }\r\n\r\n/* ── 알림 ─────────────────────────────────────────── */\r\n.notices { position: fixed; top: 14px; right: 14px; z-index: 10; display: flex; flex-direction: column; gap: 8px; width: min(356px, calc(100vw - 28px)); pointer-events: none; }\r\n.notice {\r\n  display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 16px; pointer-events: auto;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: slide-in .32s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.notice.is-leaving { animation: slide-out .2s ease forwards; }\r\n@keyframes slide-in { from { opacity: 0; transform: translateX(30px); } }\r\n@keyframes slide-out { to { opacity: 0; transform: translateX(30px); } }\r\n.notice-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #fff; background: linear-gradient(180deg, #2c9bff, #047cff); }\r\n.notice-icon svg { width: 18px; height: 18px; }\r\n.notice-icon.is-err { background: linear-gradient(135deg, #ff6a5c, #ff3b30); }\r\n.notice-icon.is-ok { background: linear-gradient(135deg, #5ee07a, #28c840); }\r\n.notice-text { flex: 1; min-width: 0; }\r\n.notice-text b { display: block; font-size: 13px; font-weight: 600; }\r\n.notice-text p { margin: 1px 0 0; font-size: 12.5px; color: var(--text2); word-break: break-word; }\r\n.notice-acts { display: flex; gap: 6px; margin-top: 8px; }\r\n.notice-progress { height: 3px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.notice-progress i { display: block; width: 40%; height: 100%; border-radius: 99px; background: var(--accent); animation: sweep 1.2s ease-in-out infinite; }\r\n@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }\r\n.notice-x { margin: -4px -4px 0 0; opacity: 0; transition: opacity .15s; }\r\n.notice:hover .notice-x { opacity: 1; }\r\n\r\n.fullview { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; background: rgba(0, 0, 0, .82); cursor: zoom-out; animation: fade-in .15s; }\r\n.fullview img { max-width: 94vw; max-height: 94vh; border-radius: 6px; }\r\n\r\n/* ── 갤러리 ─────────────────────────────────────── */\r\n.gallery { width: min(1100px, calc(100vw - 32px)); height: min(780px, calc(100vh - 32px)); }\r\n.gallery .window-body { display: flex; flex-direction: column; }\r\n.wall { flex: 1; min-height: 0; padding: 6px 18px 24px; }\r\n.wall-day { position: sticky; top: 0; z-index: 1; padding: 12px 2px 8px; font-size: 13px; font-weight: 700; background: linear-gradient(var(--win-solid) 70%, transparent); }\r\n.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }\r\n.tile { position: relative; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--track); cursor: default; }\r\n.tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }\r\n.tile:hover img { transform: scale(1.025); }\r\n.tile:focus-visible { outline: 3px solid var(--ring); }\r\n.tile .pin { right: 5px; bottom: 5px; width: 16px; height: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }\r\n.tile .pin svg { width: 9px; height: 9px; }\r\n.wall-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: var(--text3); }\r\n.wall-empty svg { width: 46px; height: 46px; opacity: .55; }\r\n.wall-empty b { font-size: 14px; color: var(--text2); }\r\n.look { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; }\r\n.look-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 16px 52px; overflow: hidden; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.look-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); cursor: zoom-in; }\r\n.look-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; background: var(--win); box-shadow: var(--ctl); }\r\n.look-nav.is-prev { left: 12px; }\r\n.look-nav.is-next { right: 12px; }\r\n.look-nav:disabled { opacity: .3; }\r\n.look-side { min-height: 0; padding: 12px 16px 20px; }\r\n.look-prompt { margin: 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n\r\n/* ── 오류 자세히 ─────────────────────────────────── */\r\n.errors { width: min(720px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px)); }\r\n.errors .window-body { display: flex; flex-direction: column; }\r\n.errors pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); }\r\n.errors .errors-text { flex: 1; min-height: 0; padding: 14px 16px; }\r\n.errors .errors-foot { padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n/* ── 좁은 화면: 꽉 채운 시트 ──────────────────────── */\r\n@media (max-width: 760px) {\r\n  .window { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; }\r\n  .chrome { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 10px; }\r\n  .chrome-c { text-align: left; }\r\n  .chrome-c small { display: none; }\r\n  .chrome-r .dropdown { max-width: 116px; }\r\n  .traffic { margin-right: 0; }\r\n  .studio .window-body { grid-template-columns: 1fr; grid-template-rows: minmax(220px, 42%) 1fr; }\r\n  .stage { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .panel-scroll { padding: 12px 12px 20px; }\r\n  .block-head .dim.small, .keys { display: none; }\r\n  .settings .window-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }\r\n  .settings-side { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .settings-side .chrome { display: none; }\r\n  .settings-nav { flex-direction: row; overflow-x: auto; padding: 8px; }\r\n  .settings-nav button { flex: none; }\r\n  .settings-pane { padding: 6px 14px 24px; }\r\n  .look { grid-template-columns: 1fr; grid-template-rows: 55% 1fr; }\r\n  .look-stage { padding: 10px 44px; border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .wall { padding: 4px 8px 16px; }\r\n  .wall-grid { grid-template-columns: repeat(3, 1fr); gap: 2px; }\r\n}\r\n";
+const SHELL_CSS = "/* 크랙 페인터 · 창과 컨트롤 (Shadow DOM 안). macOS 느낌. */\r\n:host { all: initial; }\r\n\r\n/* ── 색과 글꼴 ───────────────────────────────────────── */\r\n.shell {\r\n  --font: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", \"Pretendard Variable\", Pretendard, \"Noto Sans KR\", system-ui, sans-serif;\r\n  --mono: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace;\r\n  --accent: #007aff; --accent-soft: rgba(0, 122, 255, .14); --ring: rgba(0, 122, 255, .38);\r\n  --text: #1d1d1f; --text2: #6e6e73; --text3: #a1a1a6;\r\n  --win: rgba(246, 246, 248, .92); --win-solid: #f6f6f8;\r\n  --bar: rgba(236, 236, 240, .78); --side: rgba(232, 232, 237, .72); --stage: #e9e9ee;\r\n  --card: #fff; --field: #fff; --btn: #fff; --btn-hover: #f4f4f6;\r\n  --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .16);\r\n  --track: rgba(0, 0, 0, .065); --hover: rgba(0, 0, 0, .045);\r\n  --shadow: 0 0 0 .5px rgba(0, 0, 0, .22), 0 24px 70px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .12);\r\n  --ctl: 0 .5px 1.5px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .08);\r\n  --red: #ff3b30; --orange: #ff9500; --green: #28cd41; --yellow: #ffcc00; --purple: #af52de; --teal: #30b0c7; --pink: #ff2d55;\r\n  font: 13px/1.38 var(--font);\r\n  letter-spacing: -.003em;\r\n  color: var(--text);\r\n  -webkit-font-smoothing: antialiased;\r\n}\r\n.shell.dark {\r\n  --accent: #0a84ff; --accent-soft: rgba(10, 132, 255, .22); --ring: rgba(10, 132, 255, .5);\r\n  --text: #f5f5f7; --text2: #a1a1a6; --text3: #6e6e73;\r\n  --win: rgba(36, 36, 40, .9); --win-solid: #242428;\r\n  --bar: rgba(44, 44, 48, .82); --side: rgba(40, 40, 44, .7); --stage: #1b1b1e;\r\n  --card: rgba(255, 255, 255, .055); --field: rgba(255, 255, 255, .07); --btn: rgba(255, 255, 255, .12); --btn-hover: rgba(255, 255, 255, .17);\r\n  --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .16);\r\n  --track: rgba(255, 255, 255, .09); --hover: rgba(255, 255, 255, .06);\r\n  --shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 0 0 1px rgba(0, 0, 0, .6), 0 24px 70px rgba(0, 0, 0, .55);\r\n  --ctl: 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 1px rgba(0, 0, 0, .3);\r\n  --red: #ff453a; --orange: #ff9f0a; --green: #32d74b; --yellow: #ffd60a; --purple: #bf5af2; --teal: #40c8e0; --pink: #ff375f;\r\n}\r\n*, *::before, *::after { box-sizing: border-box; }\r\nbutton, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }\r\nsvg { display: block; }\r\n.hide { display: none !important; }\r\n.dim { color: var(--text2); }\r\n.small { font-size: 11px; }\r\n.fill { flex: 1; }\r\n.line { display: flex; align-items: center; gap: 8px; }\r\n.scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }\r\n.scroll::-webkit-scrollbar { width: 10px; height: 10px; }\r\n.scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--line-strong); background-clip: content-box; }\r\n@keyframes appear { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }\r\n@keyframes fade-in { from { opacity: 0; } }\r\n\r\n/* ── 창 ─────────────────────────────────────────────── */\r\n.stage-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }\r\n.scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(0, 0, 0, .18); animation: fade-in .18s ease; }\r\n.shell.dark .scrim { background: rgba(0, 0, 0, .35); }\r\n.window {\r\n  position: fixed; display: flex; flex-direction: column; min-width: 320px; min-height: 240px;\r\n  pointer-events: auto; overflow: hidden; border-radius: 12px;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);\r\n  animation: appear .22s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.window.is-zoomed { inset: 12px !important; width: auto !important; height: auto !important; }\r\n.window-body { flex: 1; min-height: 0; }\r\n\r\n.chrome {\r\n  flex: none; height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;\r\n  padding: 0 14px 0 16px; background: var(--bar); border-bottom: .5px solid var(--line-strong);\r\n  user-select: none; cursor: default; touch-action: none;\r\n}\r\n.chrome-l, .chrome-r { display: flex; align-items: center; gap: 8px; min-width: 0; }\r\n.chrome-r { justify-content: flex-end; }\r\n.chrome-r .dropdown { max-width: 170px; }\r\n.chrome-c { min-width: 0; text-align: center; }\r\n.chrome-c b, .chrome-c small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\r\n.chrome-c b { font-size: 13px; font-weight: 600; }\r\n.chrome-c small { margin-top: 1px; font-size: 11px; color: var(--text2); }\r\n.traffic { display: flex; gap: 8px; margin-right: 6px; }\r\n.traffic i { width: 12px; height: 12px; border-radius: 50%; border: .5px solid rgba(0, 0, 0, .18); cursor: pointer; }\r\n.traffic .t-close { background: #ff5f57; }\r\n.traffic .t-zoom { background: #28c840; }\r\n.traffic i:hover { filter: brightness(.92); }\r\n.traffic .t-off { background: var(--track); cursor: default; }\r\n\r\n/* ── 버튼 ─────────────────────────────────────────── */\r\n.button {\r\n  display: inline-flex; align-items: center; justify-content: center; gap: 5px;\r\n  height: 26px; padding: 0 10px; border: 0; border-radius: 6px;\r\n  background: var(--btn); box-shadow: var(--ctl);\r\n  font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer;\r\n}\r\na.button { color: inherit; text-decoration: none; }\r\n.button:hover { background: var(--btn-hover); }\r\n.button:active { filter: brightness(.94); }\r\n.button:disabled { opacity: .45; pointer-events: none; }\r\n.button svg { width: 14px; height: 14px; }\r\n.button.is-primary {\r\n  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));\r\n  box-shadow: 0 .5px 1px rgba(0, 0, 0, .25), inset 0 .5px 0 rgba(255, 255, 255, .25);\r\n}\r\n.button.is-primary:hover { background: var(--accent); }\r\n.button.is-danger { color: var(--red); }\r\n.button.is-ghost { background: transparent; box-shadow: none; }\r\n.button.is-ghost:hover { background: var(--hover); }\r\n.button.is-large { height: 28px; padding: 0 14px; border-radius: 7px; }\r\n.button.is-armed, .iconbutton.is-armed { width: auto; gap: 4px; padding: 0 8px; background: var(--red) !important; color: #fff !important; font-size: 12px; font-weight: 600; }\r\n.iconbutton.is-armed svg { width: 13px; height: 13px; }\r\n.iconbutton {\r\n  display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;\r\n  background: transparent; color: var(--text2); cursor: pointer;\r\n}\r\n.iconbutton:hover { background: var(--hover); color: var(--text); }\r\n.iconbutton svg { width: 16px; height: 16px; }\r\n.iconbutton.is-small { width: 22px; height: 22px; }\r\n.iconbutton.is-small svg { width: 13px; height: 13px; }\r\n.keys { margin-left: 2px; font-size: 11px; opacity: .75; }\r\n\r\n/* ── 입력 ─────────────────────────────────────────── */\r\n.input, .textarea, .dropdown {\r\n  width: 100%; min-height: 24px; padding: 4px 8px; border: 0; outline: 0; border-radius: 6px;\r\n  background: var(--field); box-shadow: var(--ctl); transition: box-shadow .12s;\r\n}\r\n.input:focus, .textarea:focus, .dropdown:focus { box-shadow: 0 0 0 .5px var(--accent), 0 0 0 3.5px var(--ring); }\r\n.input::placeholder, .textarea::placeholder { color: var(--text3); }\r\n.textarea { display: block; min-height: 54px; padding: 6px 8px; resize: vertical; font: 12.5px/1.45 var(--font); }\r\n.textarea.is-short { min-height: 38px; }\r\n.is-mono.textarea, .is-mono.input { font-family: var(--mono); font-size: 12px; }\r\n.input.is-num { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }\r\n.dropdown {\r\n  height: 24px; min-height: 0; padding-right: 26px; appearance: none; -webkit-appearance: none; cursor: default;\r\n  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.5 4 1.5l3 3M1 7.5l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");\r\n  background-repeat: no-repeat; background-position: right 8px center;\r\n}\r\n.shell.dark .dropdown option { background: #2c2c30; }\r\n\r\n.segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--track); }\r\n.segmented button {\r\n  height: 20px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent;\r\n  font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--text); cursor: pointer;\r\n}\r\n.segmented button.is-on { background: var(--btn); box-shadow: var(--ctl); }\r\n.shell.dark .segmented button.is-on { background: rgba(255, 255, 255, .2); }\r\n.segmented.is-small button { height: 18px; padding: 0 7px; font-size: 11px; }\r\n\r\n.toggle { position: relative; flex: none; width: 32px; height: 19px; }\r\n.toggle input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: pointer; }\r\n.toggle span { position: absolute; inset: 0; border-radius: 99px; background: var(--track); box-shadow: inset 0 0 0 .5px var(--line); transition: background .2s; }\r\n.toggle span::after {\r\n  content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;\r\n  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.3, .7, .4, 1.2);\r\n}\r\n.toggle input:checked + span { background: var(--accent); }\r\n.toggle input:checked + span::after { transform: translateX(13px); }\r\n\r\n.tag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; white-space: nowrap; background: var(--track); color: var(--text2); }\r\n.tag.is-blue { background: var(--accent-soft); color: var(--accent); }\r\n.tag.is-orange { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }\r\n\r\n/* ── 목록 카드 (시스템 설정처럼) ─────────────────────── */\r\n.caption { display: flex; align-items: center; gap: 6px; margin: 18px 4px 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.caption:first-child { margin-top: 0; }\r\n.caption .fill + * { font-weight: 500; }\r\n.card { border-radius: 10px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.card > .cell { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 9px 12px; }\r\n.card > .cell + .cell::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--line); }\r\n.card > .cell.is-col { flex-direction: column; align-items: stretch; gap: 6px; }\r\n.cell-label { flex: 1; min-width: 0; }\r\n.cell-label b { display: block; font-weight: 500; }\r\n.cell-label small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--text2); }\r\n.aside { margin: 6px 4px 0; font-size: 11.5px; line-height: 1.45; color: var(--text2); }\r\n.aside code { padding: 0 4px; border-radius: 4px; background: var(--track); font: 11px var(--mono); }\r\n\r\n/* ── 스튜디오 ─────────────────────────────────────── */\r\n.studio { width: min(1180px, calc(100vw - 32px)); height: min(820px, calc(100vh - 32px)); }\r\n.studio .window-body { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(380px, 460px); }\r\n.stage { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.canvas { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden; }\r\n.canvas img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 .5px var(--line); cursor: zoom-in; }\r\n.empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 280px; text-align: center; color: var(--text3); }\r\n.empty-state svg { width: 44px; height: 44px; opacity: .6; }\r\n.empty-state b { font-size: 14px; font-weight: 600; color: var(--text2); }\r\n.busy {\r\n  position: absolute; inset: 0; display: grid; place-items: center;\r\n  background: color-mix(in srgb, var(--stage) 55%, transparent);\r\n  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);\r\n}\r\n.busy-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 220px; padding: 18px 22px; border-radius: 14px; background: var(--win); box-shadow: var(--shadow); }\r\n.spinner { position: relative; width: 22px; height: 22px; }\r\n.spinner i { position: absolute; left: 10px; top: 1px; width: 2.2px; height: 6px; border-radius: 2px; background: var(--text2); transform-origin: 1.1px 10px; animation: tick 1s linear infinite; }\r\n@keyframes tick { from { opacity: 1; } to { opacity: .15; } }\r\n.strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; overflow-x: auto; background: var(--bar); border-top: .5px solid var(--line); }\r\n.thumb { position: relative; flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; background: var(--track); box-shadow: 0 0 0 .5px var(--line); cursor: default; }\r\n.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }\r\n.thumb.is-on { box-shadow: 0 0 0 2px var(--accent); }\r\n.pin { position: absolute; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }\r\n.thumb .pin { right: 2px; bottom: 2px; width: 12px; height: 12px; }\r\n.thumb .pin svg { width: 8px; height: 8px; }\r\n.strip-tools { display: flex; gap: 2px; margin-left: auto; }\r\n\r\n.panel { display: flex; flex-direction: column; min-height: 0; background: var(--win); }\r\n.panel-scroll { flex: 1; padding: 14px 16px 24px; }\r\n.panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n.block { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 12px; }\r\n.block + .block { border-top: .5px solid var(--line); }\r\n.block-head { display: flex; align-items: center; gap: 7px; min-height: 22px; }\r\n.block-name { font-size: 13px; font-weight: 600; }\r\n.swatch { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }\r\n.block-head .tokens { margin-left: auto; font-variant-numeric: tabular-nums; }\r\n.sublabel { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.sublabel .dim { font-weight: 400; }\r\n.block.is-off > :not(.block-head) { display: none; }\r\n.block.is-off .block-name { color: var(--text3); }\r\n.layer-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text2); }\r\n.layer-hint svg { width: 11px; height: 11px; }\r\n\r\n.hints { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }\r\n.hint { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.hint svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--accent); }\r\n.hint.is-warn svg { color: var(--orange); }\r\n.hint.is-error svg { color: var(--red); }\r\n.hint code { font: 11px var(--mono); }\r\n\r\ndetails > summary { list-style: none; cursor: default; }\r\ndetails > summary::-webkit-details-marker { display: none; }\r\ndetails > summary svg { width: 10px; height: 10px; transition: transform .15s; }\r\ndetails[open] > summary svg { transform: rotate(90deg); }\r\ndetails.more > summary { margin-top: 18px; }\r\ndetails.payload { margin-top: 12px; }\r\ndetails.payload > summary { display: flex; align-items: center; gap: 4px; padding: 4px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\ndetails.payload pre {\r\n  max-height: 320px; overflow: auto; margin: 4px 0 0; padding: 10px 12px; border-radius: 8px;\r\n  white-space: pre-wrap; word-break: break-word; font: 11px/1.5 var(--mono);\r\n  background: var(--card); box-shadow: 0 0 0 .5px var(--line);\r\n}\r\ndetails.payload pre .key { color: var(--purple); }\r\n\r\n.gauge { display: flex; flex-direction: column; gap: 4px; }\r\n.gauge-bar { display: flex; height: 6px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.gauge-bar i { display: block; height: 100%; background: var(--c); }\r\n.gauge-bar i + i { box-shadow: -1px 0 0 var(--win-solid); }\r\n.gauge-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }\r\n.gauge-legend span { display: inline-flex; align-items: center; gap: 4px; }\r\n.gauge-legend span::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--c); }\r\n.gauge-legend .gauge-total { margin-left: auto; font-weight: 600; color: var(--text); }\r\n.gauge.is-over .gauge-total { color: var(--red); }\r\n.k-style { --c: var(--purple); } .k-scene { --c: var(--accent); }\r\n.k-0 { --c: var(--orange); } .k-1 { --c: var(--green); } .k-2 { --c: var(--pink); } .k-3 { --c: var(--teal); } .k-4 { --c: var(--yellow); } .k-5 { --c: #8e8e93; }\r\n\r\n/* ── 팝오버 ──────────────────────────────────────── */\r\n.popover {\r\n  position: fixed; z-index: 5; min-width: 200px; max-width: 320px; max-height: 60vh; overflow: auto; padding: 5px;\r\n  pointer-events: auto; border-radius: 9px; background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: fade-in .1s;\r\n}\r\n.popover > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; padding: 4px 10px; border: 0; border-radius: 5px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\r\n.popover > button small { display: block; font-size: 11px; color: var(--text2); }\r\n.popover > button:hover { background: var(--accent); color: #fff; }\r\n.popover > button:hover small { color: rgba(255, 255, 255, .8); }\r\n.popover hr { margin: 4px 8px; border: 0; border-top: .5px solid var(--line-strong); }\r\n.popover-head { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.popover-ask { min-width: 300px; }\r\n.popover-ask .line { padding: 4px 6px 6px; }\r\n.popover-ask .input { flex: 1; min-width: 0; }\r\n.popover-ask .button { flex: none; padding: 0 12px; }\r\n\r\n/* ── 설정 ─────────────────────────────────────────── */\r\n.settings { width: min(920px, calc(100vw - 32px)); height: min(680px, calc(100vh - 32px)); }\r\n.settings .window-body { display: grid; grid-template-columns: 200px 1fr; }\r\n.settings-side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: .5px solid var(--line-strong); }\r\n.settings-side .chrome { grid-template-columns: auto 1fr; background: transparent; border: 0; }\r\n.settings-nav { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 12px; }\r\n.settings-nav button { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; font-size: 13px; text-align: left; cursor: pointer; }\r\n.settings-nav button:hover { background: var(--hover); }\r\n.settings-nav button.is-on { background: var(--accent); color: #fff; }\r\n.nav-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: #fff; }\r\n.nav-icon svg { width: 12px; height: 12px; }\r\n.settings-main { display: flex; flex-direction: column; min-height: 0; }\r\n.settings-main .chrome { grid-template-columns: auto 1fr auto; }\r\n.settings-main .chrome-c { text-align: left; }\r\n.settings-main .chrome-c b { font-size: 15px; font-weight: 700; }\r\n.saved-pill { font-size: 11.5px; font-weight: 600; color: var(--green); opacity: 0; transition: opacity .2s; }\r\n.saved-pill.is-on { opacity: 1; }\r\n.settings-pane { flex: 1; padding: 10px 24px 28px; }\r\n.ok-text { color: var(--green); }\r\n.warn-text { color: var(--orange); }\r\n.bad-text { color: var(--red); }\r\n.toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }\r\n.toolbar .input { flex: 1; min-width: 140px; height: 26px; }\r\n.paste-box { margin-bottom: 12px; }\r\n.paste-box .textarea { min-height: 110px; }\r\n.people { display: flex; flex-direction: column; }\r\n.person-row { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; }\r\n.person-row + .person-row::before { content: ''; position: absolute; top: 0; left: 46px; right: 0; border-top: .5px solid var(--line); }\r\n.person-row:hover { background: var(--hover); }\r\n.person-row:first-child { border-radius: 10px 10px 0 0; }\r\n.person-row:last-child { border-radius: 0 0 10px 10px; }\r\n.person-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; background: transparent; text-align: left; cursor: pointer; }\r\n.person-acts { display: flex; align-items: center; gap: 3px; flex: none; }\r\n.person-row .who { flex: 1; min-width: 0; }\r\n.person-row .who b { display: flex; align-items: center; gap: 6px; font-weight: 500; }\r\n.person-row .who small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; color: var(--text2); }\r\n.avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }\r\n.chev { flex: none; width: 8px; height: 13px; color: var(--text3); }\r\n\r\n/* ── 알림 ─────────────────────────────────────────── */\r\n.notices { position: fixed; top: 14px; right: 14px; z-index: 10; display: flex; flex-direction: column; gap: 8px; width: min(356px, calc(100vw - 28px)); pointer-events: none; }\r\n.notice {\r\n  display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 16px; pointer-events: auto;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: slide-in .32s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.notice.is-leaving { animation: slide-out .2s ease forwards; }\r\n@keyframes slide-in { from { opacity: 0; transform: translateX(30px); } }\r\n@keyframes slide-out { to { opacity: 0; transform: translateX(30px); } }\r\n.notice-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #fff; background: linear-gradient(180deg, #2c9bff, #047cff); }\r\n.notice-icon svg { width: 18px; height: 18px; }\r\n.notice-icon.is-err { background: linear-gradient(135deg, #ff6a5c, #ff3b30); }\r\n.notice-icon.is-ok { background: linear-gradient(135deg, #5ee07a, #28c840); }\r\n.notice-text { flex: 1; min-width: 0; }\r\n.notice-text b { display: block; font-size: 13px; font-weight: 600; }\r\n.notice-text p { margin: 1px 0 0; font-size: 12.5px; color: var(--text2); word-break: break-word; }\r\n.notice-acts { display: flex; gap: 6px; margin-top: 8px; }\r\n.notice-progress { height: 3px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.notice-progress i { display: block; width: 40%; height: 100%; border-radius: 99px; background: var(--accent); animation: sweep 1.2s ease-in-out infinite; }\r\n@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }\r\n.notice-x { margin: -4px -4px 0 0; opacity: 0; transition: opacity .15s; }\r\n.notice:hover .notice-x { opacity: 1; }\r\n\r\n.fullview { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; background: rgba(0, 0, 0, .82); cursor: zoom-out; animation: fade-in .15s; }\r\n.fullview img { max-width: 94vw; max-height: 94vh; border-radius: 6px; }\r\n\r\n/* ── 갤러리 ─────────────────────────────────────── */\r\n.gallery { width: min(1100px, calc(100vw - 32px)); height: min(780px, calc(100vh - 32px)); }\r\n.gallery .window-body { display: flex; flex-direction: column; }\r\n.wall { flex: 1; min-height: 0; padding: 6px 18px 24px; }\r\n.wall-day { position: sticky; top: 0; z-index: 1; padding: 12px 2px 8px; font-size: 13px; font-weight: 700; background: linear-gradient(var(--win-solid) 70%, transparent); }\r\n.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }\r\n.tile { position: relative; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--track); cursor: default; }\r\n.tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }\r\n.tile:hover img { transform: scale(1.025); }\r\n.tile:focus-visible { outline: 3px solid var(--ring); }\r\n.tile .pin { right: 5px; bottom: 5px; width: 16px; height: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }\r\n.tile .pin svg { width: 9px; height: 9px; }\r\n.wall-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: var(--text3); }\r\n.wall-empty svg { width: 46px; height: 46px; opacity: .55; }\r\n.wall-empty b { font-size: 14px; color: var(--text2); }\r\n.look { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; }\r\n.look-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 16px 52px; overflow: hidden; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.look-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); cursor: zoom-in; }\r\n.look-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; background: var(--win); box-shadow: var(--ctl); }\r\n.look-nav.is-prev { left: 12px; }\r\n.look-nav.is-next { right: 12px; }\r\n.look-nav:disabled { opacity: .3; }\r\n.look-side { min-height: 0; padding: 12px 16px 20px; }\r\n.look-prompt { margin: 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n\r\n/* ── 오류 자세히 ─────────────────────────────────── */\r\n.errors { width: min(720px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px)); }\r\n.errors .window-body { display: flex; flex-direction: column; }\r\n.errors pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); }\r\n.errors .errors-text { flex: 1; min-height: 0; padding: 14px 16px; }\r\n.errors .errors-foot { padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n/* ── 좁은 화면: 꽉 채운 시트 ──────────────────────── */\r\n@media (max-width: 760px) {\r\n  .window { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; }\r\n  .chrome { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 10px; }\r\n  .chrome-c { text-align: left; }\r\n  .chrome-c small { display: none; }\r\n  .chrome-r .dropdown { max-width: 116px; }\r\n  .traffic { margin-right: 0; }\r\n  .studio .window-body { grid-template-columns: 1fr; grid-template-rows: minmax(220px, 42%) 1fr; }\r\n  .stage { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .panel-scroll { padding: 12px 12px 20px; }\r\n  .block-head .dim.small, .keys { display: none; }\r\n  .settings .window-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }\r\n  .settings-side { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .settings-side .chrome { display: none; }\r\n  .settings-nav { flex-direction: row; overflow-x: auto; padding: 8px; }\r\n  .settings-nav button { flex: none; }\r\n  .settings-pane { padding: 6px 14px 24px; }\r\n  .look { grid-template-columns: 1fr; grid-template-rows: 55% 1fr; }\r\n  .look-stage { padding: 10px 44px; border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .wall { padding: 4px 8px 16px; }\r\n  .wall-grid { grid-template-columns: repeat(3, 1fr); gap: 2px; }\r\n}\r\n";
 
 const PAGE_CSS = "/* 크랙 페인터 · 채팅 화면에 직접 붙는 것 (메시지 버튼, 채팅 속 삽화) */\r\n.kp-msg-btn {\r\n  all: unset; box-sizing: border-box;\r\n  display: inline-flex; align-items: center; justify-content: center;\r\n  width: 28px; height: 28px; border-radius: 8px;\r\n  color: currentColor; opacity: .62; cursor: pointer;\r\n  transition: opacity .15s, background-color .15s;\r\n}\r\n.kp-msg-btn:hover { opacity: 1; background-color: rgba(127, 127, 127, .14); }\r\n.kp-msg-btn svg { display: block; width: 18px; height: 18px; }\r\n.kp-msg-btn.kp-run { opacity: 1; color: #0a84ff; animation: kp-blink 1.2s ease-in-out infinite; }\r\n@keyframes kp-blink { 50% { opacity: .45; } }\r\n\r\n.kp-figure { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 100%; margin: 14px 0; }\r\n.kp-frame {\r\n  position: relative; display: inline-block; max-width: 100%; line-height: 0;\r\n  border-radius: 10px; overflow: hidden;\r\n  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 6px 22px rgba(0, 0, 0, .14);\r\n}\r\n.kp-frame img { display: block; max-width: 100%; max-height: 78vh; height: auto; cursor: zoom-in; }\r\n.kp-tools {\r\n  position: absolute; left: 50%; bottom: 10px; transform: translate(-50%, 6px);\r\n  display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px;\r\n  line-height: 1; white-space: nowrap; color: #fff;\r\n  font: 500 12px -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", Pretendard, system-ui, sans-serif;\r\n  background: rgba(30, 30, 32, .62);\r\n  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);\r\n  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 4px 16px rgba(0, 0, 0, .25);\r\n  opacity: 0; transition: opacity .16s, transform .16s;\r\n}\r\n.kp-figure:hover .kp-tools, .kp-figure:focus-within .kp-tools, .kp-figure.kp-tapped .kp-tools { opacity: 1; transform: translate(-50%, 0); }\r\n.kp-tools button {\r\n  all: unset; display: inline-flex; align-items: center; justify-content: center;\r\n  min-width: 28px; height: 26px; padding: 0 4px; border-radius: 7px; color: #fff; cursor: pointer;\r\n}\r\n.kp-tools button:hover { background: rgba(255, 255, 255, .16); }\r\n.kp-tools button:disabled { opacity: .35; pointer-events: none; }\r\n.kp-tools button.is-armed { gap: 4px; padding: 0 8px; background: #ff3b30; font-size: 12px; font-weight: 600; }\r\n.kp-tools svg { display: block; width: 15px; height: 15px; }\r\n.kp-tools button.is-armed svg { width: 13px; height: 13px; }\r\n.kp-count { padding: 0 4px; font-size: 11.5px; font-variant-numeric: tabular-nums; opacity: .9; }\r\n.kp-divider { width: .5px; height: 16px; margin: 0 3px; background: rgba(255, 255, 255, .25); }\r\n.kp-busy {\r\n  position: absolute; inset: 0; display: grid; place-items: center;\r\n  background: rgba(0, 0, 0, .28); color: #fff; line-height: 1.4;\r\n  font: 600 12px -apple-system, system-ui, sans-serif;\r\n}\r\nbody.kp-off .kp-figure, body.kp-off .kp-msg-btn { display: none !important; }\r\n";
 
@@ -743,6 +743,194 @@ const Nai = (() => {
 })();
 
 
+// ── lib/chars.js ──
+// Chars — 캐릭터 복사·붙여넣기·일괄 가져오기 (텍스트 · JSON · NAI 오토세이버 대기열).
+const Chars = (() => {
+    'use strict';
+    const T = Tags;
+
+    const clean = c => ({
+        name: String(c?.name || '').trim(),
+        aliases: (Array.isArray(c?.aliases) ? c.aliases : String(c?.aliases || '').split(','))
+            .map(a => String(a || '').trim()).filter(Boolean),
+        look: String(c?.look || '').trim(),
+        outfit: String(c?.outfit || '').trim(),
+        uc: String(c?.uc || '').trim()
+    });
+
+    /** 캐릭터 1명 또는 여러 명을 사람이 읽고 고치기도 쉬운 텍스트로 포맷 (그대로 다시 붙여넣기 가능). */
+    function format(list) {
+        const arr = (Array.isArray(list) ? list : [list]).map(clean).filter(c => c.name || c.look || c.outfit);
+        return arr.map(c => {
+            const lines = [];
+            if (c.name) lines.push(`이름: ${c.name}`);
+            if (c.aliases.length) lines.push(`별칭: ${c.aliases.join(', ')}`);
+            if (c.look) lines.push(`외형: ${c.look}`);
+            if (c.outfit) lines.push(`의상: ${c.outfit}`);
+            if (c.uc) lines.push(`UC: ${c.uc}`);
+            return lines.join('\n');
+        }).join('\n\n');
+    }
+
+    /** NAI 오토세이버 대기열 JSON → 캐릭터별 공통 외형·UC 추출 */
+    function fromNaiQueue(obj) {
+        const items = Array.isArray(obj?.queue?.items) ? obj.queue.items : Array.isArray(obj?.items) ? obj.items : [];
+        if (!items.length) return { chars: [], style: null };
+        const groups = new Map();
+        for (const it of items) {
+            const rawName = String(it?.axes?.char || it?.folderName || String(it?.title || '').split('_')[0] || '').trim();
+            const prompt = String(it?.characterPrompt || it?.prompt || '').trim();
+            if (!rawName || !prompt) continue;
+            if (!groups.has(rawName)) groups.set(rawName, []);
+            groups.get(rawName).push({ prompt, uc: String(it?.negativePrompt || '').trim() });
+        }
+        const chars = [];
+        for (const [name, list] of groups) {
+            const tagLists = list.map(x => T.split(x.prompt).filter(t => !T.isFrame(t) && T.key(t) !== 'solo'));
+            let picked;
+            if (tagLists.length >= 2) {
+                // 같은 캐릭터의 여러 장면에서 공통(과반 이상)으로 나오는 태그만 외형으로 추출
+                const counts = new Map();
+                const firstForm = new Map();
+                for (const tags of tagLists) {
+                    const seen = new Set();
+                    for (const t of tags) {
+                        const k = T.key(t);
+                        if (!k || seen.has(k)) continue;
+                        seen.add(k);
+                        counts.set(k, (counts.get(k) || 0) + 1);
+                        if (!firstForm.has(k)) firstForm.set(k, t);
+                    }
+                }
+                const need = Math.ceil(tagLists.length * 0.6);
+                picked = [];
+                for (const [k, n] of counts) if (n >= need) picked.push(firstForm.get(k));
+                if (!picked.length) picked = tagLists[0];
+            } else {
+                picked = tagLists[0];
+            }
+            const uc = list.find(x => x.uc)?.uc || '';
+            chars.push(clean({ name, look: T.join(picked), uc }));
+        }
+        const first = items.find(x => x?.basePrompt || x?.baseNegativePrompt);
+        const style = first ? { pos: String(first.basePrompt || '').trim(), neg: String(first.baseNegativePrompt || '').trim() } : null;
+        return { chars, style };
+    }
+
+    /** JSON 객체에서 캐릭터 목록 추출 (크랙 페인터 백업·배열·단일 객체·NAI 오토세이버 지원). */
+    function fromJson(data) {
+        if (!data || typeof data !== 'object') return { chars: [], style: null };
+        if (data.app === 'NAI-Auto-Saver' || Array.isArray(data.queue?.items)) return fromNaiQueue(data);
+        if (Array.isArray(data)) {
+            return { chars: data.map(x => clean(x)).filter(c => c.name || c.look || c.outfit), style: null };
+        }
+        if (Array.isArray(data.characters)) {
+            return { chars: data.characters.map(clean).filter(c => c.name || c.look || c.outfit), style: null };
+        }
+        if (Array.isArray(data.settings?.characters)) {
+            return {
+                chars: data.settings.characters.map(clean).filter(c => c.name || c.look || c.outfit),
+                style: data.settings.style || null
+            };
+        }
+        if (Array.isArray(data.works)) {
+            const chars = [];
+            for (const w of data.works) for (const c of (w?.chars || [])) chars.push(clean(c));
+            return { chars: chars.filter(c => c.name || c.look || c.outfit), style: null };
+        }
+        if ('name' in data || 'look' in data || 'outfit' in data || 'characterPrompt' in data) {
+            const c = clean({ ...data, look: data.look ?? data.characterPrompt ?? '', uc: data.uc ?? data.negativePrompt ?? '' });
+            return { chars: c.name || c.look || c.outfit ? [c] : [], style: null };
+        }
+        return { chars: [], style: null };
+    }
+
+    const FIELD_RE = /^(이름|name|별칭|aliases?|외형|look|prompt|의상|복장|outfit|uc|네거티브|negative)\s*[:：]\s*(.*)$/i;
+    const FIELD_MAP = {
+        이름: 'name', name: 'name',
+        별칭: 'aliases', alias: 'aliases', aliases: 'aliases',
+        외형: 'look', look: 'look', prompt: 'look',
+        의상: 'outfit', 복장: 'outfit', outfit: 'outfit',
+        uc: 'uc', 네거티브: 'uc', negative: 'uc'
+    };
+
+    /**
+     * 텍스트 또는 JSON 문자열을 캐릭터 배열로 파싱.
+     * 지원 형식:
+     * 1) JSON (단일/배열/크랙 페인터 백업/NAI 오토세이버 대기열)
+     * 2) 블록 형식 (이름:/별칭:/외형:/의상:/UC:, 빈 줄로 여러 명 구분)
+     * 3) 한 줄 형식 (`민지: 1girl, black hair, ...` 또는 `민지 | 1girl, black hair`)
+     * 4) 태그 덩어리만 붙여넣기 (`1boy, white hair, green eyes, ...`)
+     */
+    function parse(raw) {
+        const text = String(raw || '').trim();
+        if (!text) return { chars: [], style: null };
+
+        // 1) JSON 시도
+        if (text.startsWith('{') || text.startsWith('[')) {
+            try {
+                const res = fromJson(JSON.parse(text));
+                if (res.chars.length) return res;
+            } catch (_) { /* 일반 텍스트로 계속 */ }
+        }
+
+        const lines = text.split(/\r?\n/);
+        // 2) 라벨 블록 형식 (`이름: ...`, `외형: ...`)
+        if (lines.some(l => FIELD_RE.test(l.trim()))) {
+            const chars = [];
+            let cur = null;
+            let lastKey = '';
+            const flush = () => {
+                if (cur && (cur.name || cur.look || cur.outfit || cur.uc)) chars.push(clean(cur));
+                cur = null;
+                lastKey = '';
+            };
+            for (const line of lines) {
+                const t = line.trim();
+                if (!t) { flush(); continue; }
+                const m = t.match(FIELD_RE);
+                if (m) {
+                    const key = FIELD_MAP[m[1].toLowerCase()];
+                    if (key === 'name' && cur && (cur.name || cur.look || cur.outfit)) flush();
+                    if (!cur) cur = { name: '', aliases: '', look: '', outfit: '', uc: '' };
+                    cur[key] = cur[key] ? `${cur[key]}, ${m[2].trim()}` : m[2].trim();
+                    lastKey = key;
+                } else if (cur && lastKey) {
+                    cur[lastKey] = cur[lastKey] ? `${cur[lastKey]}\n${t}` : t;
+                }
+            }
+            flush();
+            if (chars.length) return { chars, style: null };
+        }
+
+        // 3) 한 줄씩 `이름: 태그` 또는 `이름 | 태그` (단, `2::...::` 나 `artist:` 같은 NAI 문법과 구분)
+        const lineChars = [];
+        for (const line of lines) {
+            const t = line.trim();
+            if (!t) continue;
+            const pipe = t.match(/^([^|]{1,30})\s*\|\s*(.+)$/);
+            if (pipe) {
+                const parts = t.split('|').map(s => s.trim());
+                lineChars.push(clean({ name: parts[0], look: parts[1] || '', outfit: parts[2] || '', uc: parts[3] || '' }));
+                continue;
+            }
+            const colon = t.match(/^([가-힣A-Za-z0-9 _()-]{1,24})\s*[:：]\s*(.+)$/);
+            if (colon && !/^artist$/i.test(colon[1].trim()) && !/^-?\d+(?:\.\d+)?$/.test(colon[1].trim()) && !t.startsWith(`${colon[1]}::`)) {
+                lineChars.push(clean({ name: colon[1], look: colon[2] }));
+            }
+        }
+        if (lineChars.length && lineChars.length === lines.filter(l => l.trim()).length) {
+            return { chars: lineChars, style: null };
+        }
+
+        // 4) 순수 태그 덩어리 → 외형으로 1명 생성
+        return { chars: [clean({ name: '', look: text })], style: null };
+    }
+
+    return { clean, format, parse, fromJson, fromNaiQueue };
+})();
+
+
 // ── net/http.js ──
 // Http — GM_xmlhttpRequest를 Promise로. 실패하면 사람 말로 된 오류를 만든다.
 const Http = (() => {
@@ -1177,6 +1365,7 @@ const Prefs = (() => {
             presets: [],
             characters: [],
             rooms: {},
+            storyChars: {},
             ui: { contextTurns: 4 },
             scene: { people: 'auto', camera: 'pov' },
             folder: { enabled: false, perRoom: true, download: false }
@@ -1206,6 +1395,7 @@ const Prefs = (() => {
         out.presets = list(s.presets);
         out.characters = list(s.characters).map(person);
         out.rooms = s.rooms && typeof s.rooms === 'object' ? s.rooms : {};
+        out.storyChars = s.storyChars && typeof s.storyChars === 'object' ? s.storyChars : {};
         if (!Models.ALL[out.model]) out.model = Models.DEFAULT;
         return out;
     }
@@ -1240,15 +1430,76 @@ const Prefs = (() => {
         }
     } catch (_) { /* 리스너 없는 환경 */ }
 
+    /** 이 채팅방(또는 같은 스토리 기본값)에서 켠 인물 id 집합 */
+    function activeCharIds(roomId, s = get(), storyId = '') {
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        const r = roomId ? s.rooms?.[roomId] : null;
+        if (r && Array.isArray(r.chars)) return new Set(r.chars);
+        if (sid && Array.isArray(s.storyChars?.[sid])) return new Set(s.storyChars[sid]);
+        return new Set();
+    }
+
     /** 이 채팅방에서 켠 등록 인물 */
-    function cast(roomId, s = get()) {
-        const on = new Set(s.rooms?.[roomId]?.chars || []);
+    function cast(roomId, s = get(), storyId = '') {
+        const on = activeCharIds(roomId, s, storyId);
         return s.characters.filter(c => on.has(c.id));
     }
 
     function room(s, roomId) {
         if (!s.rooms[roomId]) s.rooms[roomId] = {};
         return s.rooms[roomId];
+    }
+
+    /** 방(및 같은 스토리 기본 캐스트)의 인물 켜기/끄기 */
+    function setRoomChar(roomId, charId, on, storyId = '') {
+        if (!roomId) return;
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        edit(p => {
+            const ids = activeCharIds(roomId, p, sid);
+            if (on) ids.add(charId); else ids.delete(charId);
+            const next = [...ids];
+            room(p, roomId).chars = next;
+            if (sid) p.storyChars[sid] = next;
+        });
+    }
+
+    /** 여러 인물을 한 번에 병합 등록 (같은 이름이면 갱신, 새 인물이면 추가). */
+    function importChars(items, { roomId = '', storyId = '', activate = true } = {}) {
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        let added = 0;
+        let updated = 0;
+        const ids = [];
+        edit(d => {
+            for (const raw of list(items)) {
+                const c = person(raw);
+                if (!c.name && !c.look && !c.outfit) continue;
+                const idx = c.name ? d.characters.findIndex(x => x.name && x.name === c.name) : -1;
+                if (idx >= 0) {
+                    const prev = d.characters[idx];
+                    d.characters[idx] = {
+                        ...prev,
+                        aliases: c.aliases.length ? c.aliases : prev.aliases,
+                        look: c.look || prev.look,
+                        outfit: c.outfit || prev.outfit,
+                        uc: c.uc || prev.uc
+                    };
+                    ids.push(prev.id);
+                    updated += 1;
+                } else {
+                    d.characters.push(c);
+                    ids.push(c.id);
+                    added += 1;
+                }
+            }
+            if (activate && roomId && ids.length) {
+                const on = activeCharIds(roomId, d, sid);
+                for (const id of ids) on.add(id);
+                const next = [...on];
+                room(d, roomId).chars = next;
+                if (sid) d.storyChars[sid] = next;
+            }
+        });
+        return { added, updated, ids };
     }
 
     // ── 설정 백업 · 복원 ────────────────────────────────
@@ -1323,6 +1574,9 @@ const Prefs = (() => {
                     draft.rooms[roomId] = { ...(draft.rooms[roomId] || {}), ...next };
                     counts.rooms += 1;
                 }
+                for (const [sid, arr] of Object.entries(incoming.storyChars || {})) {
+                    if (Array.isArray(arr)) draft.storyChars[sid] = [...new Set(arr.map(id => idMap.get(id) || id))];
+                }
             });
         }
         if (data.keys && typeof data.keys === 'object') {
@@ -1337,7 +1591,7 @@ const Prefs = (() => {
         return counts;
     }
 
-    return { get, edit, keys, setKey, backup, restore, subscribe, notify, cast, room, newId };
+    return { get, edit, keys, setKey, backup, restore, subscribe, notify, activeCharIds, cast, room, setRoomChar, importChars, newId };
 })();
 
 
@@ -1917,7 +2171,10 @@ const Kit = (() => {
         check: svg('<path d="m5 12 5 5 9-10"/>', 'stroke-width="2.4"'),
         chevron: svg('<path d="m9 6 6 6-6 6"/>', 'stroke-width="2.6"'),
         pin: svg('<path d="m5 12 5 5 9-10"/>', 'stroke-width="3.4"'),
-        stack: svg('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>')
+        stack: svg('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
+        copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+        paste: svg('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>'),
+        upload: svg('<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>')
     };
 
     // ── 무대 (Shadow DOM) ─────────────────────────────────
@@ -3008,6 +3265,7 @@ const Studio = (() => {
               ${saved
                 ? `<button class="iconbutton is-small" data-do="reload-look" data-i="${i}" title="저장된 외형으로 되돌리기">${icon.again}</button>`
                 : `<button class="button is-ghost" data-do="adopt" data-i="${i}" title="다음 장면부터 같은 외형으로 그리게 캐릭터로 저장">${icon.add}등록</button>`}
+              <button class="iconbutton is-small" data-do="copy-char" data-i="${i}" title="이 인물 복사">${icon.copy}</button>
               <button class="iconbutton is-small" data-do="remove-char" data-i="${i}" title="이 칸 빼기">${icon.close}</button>
               ${Kit.toggle(`char${i}`, !off)}
             </div>
@@ -3204,7 +3462,7 @@ const Studio = (() => {
         'add-char': btn => {
             const p = Prefs.get();
             const here = new Set(s.state.chars.map(c => c.id));
-            const inRoom = new Set(p.rooms?.[s.roomId]?.chars || []);
+            const inRoom = Prefs.activeCharIds(s.roomId, p);
             const left = p.characters.filter(c => !here.has(c.id));
             const items = left.length ? [{ header: '등록 인물' }, ...left.map(c => ({ label: c.name, sub: inRoom.has(c.id) ? '이 방에서 사용 중' : '다른 방 인물', value: c }))] : [];
             Kit.menu(btn, [...items, { sep: true }, { label: '빈 엑스트라 칸', value: 'extra' }], ({ value }) => {
@@ -3227,6 +3485,13 @@ const Studio = (() => {
             c.source = 'saved';
             draw();
             Kit.toast({ title: `'${c.name}'을(를) 등록했어`, kind: 'ok', body: '이 채팅방에서 켜졌어. 이름과 외형은 설정 → 캐릭터에서 다듬을 수 있어.' });
+        },
+        'copy-char': async btn => {
+            const c = s.state.chars[Number(btn.dataset.i)];
+            if (!c) return;
+            const text = Chars.format({ name: c.name, aliases: c.aliases, look: c.look, outfit: '', uc: c.uc });
+            try { await navigator.clipboard.writeText(text); } catch (_) { /* 무시 */ }
+            Kit.toast({ title: `'${c.name || '인물'}' 복사했어`, kind: 'ok', body: '설정 → 캐릭터 → 붙여넣기로 바로 등록할 수 있어.' });
         },
         'remove-char': btn => { s.state.chars.splice(Number(btn.dataset.i), 1); draw(); },
         'reload-look': btn => {
@@ -3510,18 +3775,79 @@ const Settings = (() => {
     let person = null;      // 캐릭터 화면에서 열어 둔 인물 id
     let stopListening = null;
     let backupWithKeys = false;
+    let charQuery = '';
+    let charFilter = 'all'; // 'all' | 'room'
+    let pasteOpen = false;
+    let pasteDraft = '';
+    let savedTimer = 0;
+    const pendingSaves = new Map();
+
+    function flashSaved() {
+        const pill = win?.el.querySelector('[data-saved]');
+        if (!pill) return;
+        pill.classList.add('is-on');
+        clearTimeout(savedTimer);
+        savedTimer = setTimeout(() => pill.classList.remove('is-on'), 1600);
+    }
+
+    function flushPending() {
+        for (const [k, job] of pendingSaves) {
+            clearTimeout(job.timer);
+            pendingSaves.delete(k);
+            job.run();
+        }
+    }
+
+    function cancelPending(key) {
+        const job = pendingSaves.get(key);
+        if (job) { clearTimeout(job.timer); pendingSaves.delete(key); }
+    }
+
+    function scheduleSave(key, run, delay = 220) {
+        cancelPending(key);
+        const timer = setTimeout(() => {
+            pendingSaves.delete(key);
+            run();
+            flashSaved();
+        }, delay);
+        pendingSaves.set(key, { timer, run });
+    }
+
+    function grow(ta) {
+        if (!ta) return;
+        ta.style.height = 'auto';
+        ta.style.height = `${Math.min(300, Math.max(54, ta.scrollHeight + 2))}px`;
+    }
+
+    async function copyText(text, title = '복사했어', body = '') {
+        try {
+            await navigator.clipboard.writeText(text);
+            Kit.toast({ title, kind: 'ok', body });
+        } catch (_) {
+            const ta = Object.assign(document.createElement('textarea'), { value: text });
+            ta.style.cssText = 'position:fixed;opacity:0';
+            document.body.append(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            Kit.toast({ title, kind: 'ok', body });
+        }
+    }
 
     function open(which) {
         if (which) pane = which;
         if (win && Kit.windows.has('settings')) { win.raise(); draw(); return; }
-        win = Kit.window({ id: 'settings', cls: 'settings', title: '크랙 페인터 설정', sidebar: true, onClose: () => { win = null; stopListening?.(); stopListening = null; } });
+        win = Kit.window({
+            id: 'settings', cls: 'settings', title: '크랙 페인터 설정', sidebar: true,
+            onClose: () => { flushPending(); win = null; stopListening?.(); stopListening = null; }
+        });
         win.body.innerHTML = `
           <div class="settings-side">
             <div class="chrome" data-drag><div class="chrome-l"><div class="traffic"><i class="t-close" data-light="close" aria-label="닫기"></i><i class="t-off"></i><i class="t-off"></i></div></div></div>
             <nav class="settings-nav scroll">${PANES.map(p => `<button data-pane="${p.id}"><span class="nav-icon" style="background:${p.color}">${p.icon}</span>${p.label}</button>`).join('')}</nav>
           </div>
           <div class="settings-main">
-            <div class="chrome" data-drag><div class="chrome-l"></div><div class="chrome-c"><b></b></div><div class="chrome-r"></div></div>
+            <div class="chrome" data-drag><div class="chrome-l"></div><div class="chrome-c"><b></b></div><div class="chrome-r"><span class="saved-pill" data-saved>저장됨</span></div></div>
             <div class="settings-pane scroll"></div>
           </div>`;
         wire(win.el);
@@ -3542,6 +3868,7 @@ const Settings = (() => {
         const y = box.scrollTop;
         box.innerHTML = { api: apiPane, style: stylePane, chars: charsPane, room: roomPane, gen: genPane, storage: storagePane }[pane]();
         box.scrollTop = y;
+        box.querySelectorAll('textarea').forEach(grow);
         if (pane === 'storage') fillStorage();
     }
 
@@ -3638,32 +3965,98 @@ const Settings = (() => {
     }
 
     // ── 캐릭터 ─────────────────────────────────────────
+    function strayHtml(c) {
+        const stray = Tags.split(Tags.join([c.look, c.outfit])).filter(Tags.isFrame);
+        return stray.length
+            ? `<div class="hints"><div class="hint is-warn">${icon.warn}<span class="fill">작가·화풍 태그가 섞여 있어: <code>${esc(stray.join(', '))}</code><br>이건 그림 전체에 걸리는 태그라 캐릭터 칸이 아니라 베이스에 있어야 해.</span><button class="button" data-do="person-lift">스타일로 옮기기</button></div></div>`
+            : '';
+    }
+
+    function visibleChars(p, roomId, inRoom) {
+        const q = charQuery.trim().toLowerCase();
+        return p.characters
+            .map((c, idx) => ({ c, idx, on: Boolean(roomId && inRoom.has(c.id)) }))
+            .filter(({ c, on }) => {
+                if (charFilter === 'room' && roomId && !on) return false;
+                if (!q) return true;
+                return [c.name, ...(c.aliases || []), c.look, c.outfit].join(' ').toLowerCase().includes(q);
+            })
+            .sort((a, b) => Number(b.on) - Number(a.on) || a.idx - b.idx);
+    }
+
     function charsPane() {
         const p = Prefs.get();
         const roomId = Site.room();
-        const inRoom = new Set(p.rooms?.[roomId]?.chars || []);
+        const inRoom = Prefs.activeCharIds(roomId, p);
         const open_ = p.characters.find(x => x.id === person);
         if (open_) return personPane(open_, roomId, inRoom.has(open_.id));
-        const list = p.characters.length
-            ? `<div class="card people">${p.characters.map((x, i) => `
-                <button data-person="${esc(x.id)}"><span class="avatar" style="background:${AVATAR_COLORS[i % AVATAR_COLORS.length]}">${esc((x.name || '?').slice(0, 1))}</span>
-                  <span class="who"><b>${esc(x.name || '(이름 없음)')}</b><small class="is-mono">${esc(Tags.join([x.look, x.outfit]).slice(0, 80) || '외형 없음')}</small></span>
-                  ${roomId && inRoom.has(x.id) ? '<span class="tag is-blue">이 방</span>' : ''}<span class="chev">${icon.chevron}</span></button>`).join('')}</div>`
-            : '<div class="card"><div class="cell"><span class="cell-label dim">아직 없어. 등록 안 해도 AI가 엑스트라로 외형을 지어서 그리지만, 매번 달라져.</span></div></div>';
+
+        const shown = visibleChars(p, roomId, inRoom);
+        const pasteCard = pasteOpen ? `
+          <div class="card paste-box">
+            <div class="cell is-col">
+              <div class="line">
+                <b>텍스트 · JSON으로 한 번에 붙여넣기</b>
+                <span class="fill"></span>
+                <button class="button" data-do="paste-clipboard">${icon.paste}클립보드 읽기</button>
+                <button class="iconbutton is-small" data-do="paste-close" title="닫기">${icon.close}</button>
+              </div>
+              <textarea class="textarea is-mono" data-paste-text spellcheck="false" placeholder="지원 형식:&#10;1) 이름: 1boy, white hair, green eyes… (한 줄에 한 명씩)&#10;2) 복사 버튼으로 복사한 캐릭터 블록 / 여러 명&#10;3) 크랙 페인터 JSON · NAI 오토세이버 대기열 JSON&#10;4) 외형 태그 덩어리만 붙여넣기">${esc(pasteDraft)}</textarea>
+              <div class="line">
+                <span class="dim small fill">같은 이름이 있으면 내용을 업데이트하고, 새 인물은 이 방에 바로 켜 줘.</span>
+                <button class="button is-primary" data-do="paste-apply">등록하기</button>
+              </div>
+            </div>
+          </div>` : '';
+
+        const list = shown.length
+            ? `<div class="card people">${shown.map(({ c, idx, on }) => `
+                <div class="person-row">
+                  <button class="person-open" data-person="${esc(c.id)}">
+                    <span class="avatar" style="background:${AVATAR_COLORS[idx % AVATAR_COLORS.length]}">${esc((c.name || '?').slice(0, 1))}</span>
+                    <span class="who">
+                      <b>${esc(c.name || '(이름 없음)')}${c.aliases?.length ? `<span class="dim small">${esc(c.aliases.join(', '))}</span>` : ''}</b>
+                      <small class="is-mono">${esc(Tags.join([c.look, c.outfit]).slice(0, 90) || '외형 없음')}</small>
+                    </span>
+                  </button>
+                  <div class="person-acts">
+                    <button class="iconbutton is-small" data-do="row-copy" data-id="${esc(c.id)}" title="클립보드에 복사">${icon.copy}</button>
+                    <button class="iconbutton is-small" data-do="row-dup" data-id="${esc(c.id)}" title="복제">${icon.stack}</button>
+                    <button class="iconbutton is-small" data-do="row-del" data-id="${esc(c.id)}" title="삭제">${icon.bin}</button>
+                    ${roomId ? Kit.toggle(`room-${c.id}`, on) : ''}
+                  </div>
+                </div>`).join('')}</div>`
+            : `<div class="card"><div class="cell"><span class="cell-label dim">${p.characters.length ? '검색 조건에 맞는 인물이 없어.' : '아직 없어. [+ 새 인물]이나 [붙여넣기] / [JSON]으로 바로 추가해 봐.'}</span></div></div>`;
+
         return `
-          <p class="aside" style="margin:0 4px 14px">인물마다 <b>외형과 기본 의상</b>만 저장해. 자세·표정은 장면마다 AI가 채워. 등록한 인물은 채팅방별로 켜고 끌 수 있어.</p>
-          <div class="caption"><span>등록 인물 ${p.characters.length}명</span><span class="fill"></span><button class="button" data-do="person-new">${icon.add}새 인물</button></div>
-          ${list}`;
+          <div class="toolbar">
+            <button class="button is-primary" data-do="person-new">${icon.add}새 인물</button>
+            <button class="button" data-do="paste-toggle">${icon.paste}붙여넣기</button>
+            <button class="button" data-do="chars-file">${icon.upload}JSON 불러오기</button>
+            <input type="file" accept=".json,application/json" data-chars-file class="hide">
+            ${p.characters.length ? `<button class="button" data-do="chars-copy" title="보이는 인물 전부 복사">${icon.copy}복사</button>` : ''}
+            <span class="fill"></span>
+            ${roomId && p.characters.length ? Kit.seg('char-filter', [['all', `전체 ${p.characters.length}`], ['room', `이 방 ${inRoom.size}`]], charFilter, 'is-small') : ''}
+          </div>
+          ${pasteCard}
+          ${p.characters.length >= 4 ? `<div class="toolbar"><input class="input" data-char-search value="${esc(charQuery)}" placeholder="이름 · 별칭 · 태그 검색…"></div>` : ''}
+          ${list}
+          <p class="aside">목록에서 바로 복사 · 복제 · 삭제 · 이 방 켜기/끄기가 돼. 같은 스토리에서 새 채팅방을 열면 마지막으로 쓰던 인물을 자동으로 이어받아.</p>`;
     }
 
     function personPane(c, roomId, inRoom) {
-        const stray = Tags.split(Tags.join([c.look, c.outfit])).filter(Tags.isFrame);
         return `
-          <div class="line" style="margin-bottom:12px"><button class="button is-ghost" data-do="person-back">${icon.back}모든 인물</button><span class="fill"></span><button class="button is-danger" data-do="person-del">삭제</button></div>
+          <div class="line" style="margin-bottom:12px">
+            <button class="button is-ghost" data-do="person-back">${icon.back}모든 인물</button>
+            <span class="fill"></span>
+            <button class="button" data-do="person-copy">${icon.copy}복사</button>
+            <button class="button" data-do="person-dup">${icon.stack}복제</button>
+            <button class="button is-danger" data-do="person-del">삭제</button>
+          </div>
           <div class="card">
             ${row('이름', '채팅에 나오는 이름 그대로', `<input class="input" data-c="name" value="${v(c.name)}" style="max-width:260px">`)}
             ${row('별칭', '쉼표로 구분 · 성만, 애칭 등', `<input class="input" data-c="aliases" value="${v(c.aliases.join(', '))}" style="max-width:260px">`)}
-            ${roomId ? row('이 채팅방에서 사용', '', Kit.toggle('person-room', inRoom)) : ''}
+            ${roomId ? row('이 채팅방에서 사용', '같은 스토리의 다음 채팅방에서도 유지돼', Kit.toggle('person-room', inRoom)) : ''}
           </div>
           <div class="caption"><span>캐릭터 프롬프트</span><span class="layer-hint">${icon.person}char_captions</span></div>
           <div class="card">
@@ -3671,8 +4064,8 @@ const Settings = (() => {
             <div class="cell is-col"><span>기본 의상 · 장면에서 갈아입으면 AI가 바꿔</span><textarea class="textarea is-mono is-short" data-c="outfit" spellcheck="false" placeholder="white shirt, black skirt">${v(c.outfit)}</textarea></div>
             <div class="cell is-col"><span>이 인물만의 UC</span><input class="input is-mono" data-c="uc" spellcheck="false" value="${v(c.uc)}"></div>
           </div>
-          <p class="aside">입력하면 바로 저장돼. 따로 저장 버튼은 없어.</p>
-          ${stray.length ? `<div class="hints"><div class="hint is-warn">${icon.warn}<span class="fill">작가·화풍 태그가 섞여 있어: <code>${esc(stray.join(', '))}</code><br>이건 그림 전체에 걸리는 태그라 캐릭터 칸이 아니라 베이스에 있어야 해.</span><button class="button" data-do="person-lift">스타일로 옮기기</button></div></div>` : ''}`;
+          <p class="aside">치는 대로 자동 저장돼. 오른쪽 위 '저장됨' 표시가 뜨면 완료야.</p>
+          <div data-stray>${strayHtml(c)}</div>`;
     }
 
     // ── 이 채팅방 ──────────────────────────────────────
@@ -3681,14 +4074,19 @@ const Settings = (() => {
         if (!roomId) return '<div class="card"><div class="cell"><span class="cell-label dim">채팅방을 열면 방별 설정이 보여.</span></div></div>';
         const p = Prefs.get();
         const r = p.rooms[roomId] || {};
-        const inRoom = new Set(r.chars || []);
+        const inRoom = Prefs.activeCharIds(roomId, p);
         const peopleName = { auto: '자동', 1: '1명', 2: '최대 2명', 3: '최대 3명' }[p.scene.people] || '자동';
         const cast = p.characters.length
-            ? p.characters.map(c => row(esc(c.name), `<span class="is-mono">${esc(Tags.join([c.look, c.outfit]).slice(0, 70))}</span>`, Kit.toggle(`room-${c.id}`, inRoom.has(c.id)))).join('')
+            ? p.characters.map(c => row(esc(c.name || '(이름 없음)'), `<span class="is-mono">${esc(Tags.join([c.look, c.outfit]).slice(0, 70))}</span>`, Kit.toggle(`room-${c.id}`, inRoom.has(c.id)))).join('')
             : '<div class="cell"><span class="cell-label dim">등록한 인물이 없어.</span><button class="button" data-do="goto-chars">캐릭터 등록</button></div>';
         const focusChoices = [['', '자동'], ...p.characters.filter(c => inRoom.has(c.id)).map(c => [c.id, c.name])];
         return `
-          <div class="caption">이 방에 나오는 인물</div>
+          <div class="caption">
+            <span>이 방에 나오는 인물 (${inRoom.size}/${p.characters.length})</span>
+            <span class="fill"></span>
+            ${p.characters.length ? '<button class="button is-ghost" data-do="room-all-on">모두 켜기</button><button class="button is-ghost" data-do="room-all-off">모두 끄기</button>' : ''}
+            <button class="button" data-do="goto-chars">${icon.person}캐릭터 관리</button>
+          </div>
           <div class="card">${cast}</div>
           <div class="caption">인원</div>
           <div class="card">
@@ -3863,6 +4261,66 @@ const Settings = (() => {
         'room-people': (d, x) => { if (Site.room()) Prefs.room(d, Site.room()).people = x; }
     };
 
+    function duplicateChar(id, roomId, openAfter = false) {
+        const src = Prefs.get().characters.find(x => x.id === id);
+        if (!src) return;
+        const copyId = Prefs.newId('ch');
+        const sid = Site.storyPeek().id;
+        Prefs.edit(d => {
+            d.characters.push({
+                ...src,
+                id: copyId,
+                name: src.name ? `${src.name} (복사)` : '복사본',
+                aliases: [...(src.aliases || [])]
+            });
+            if (roomId) {
+                const on = Prefs.activeCharIds(roomId, d, sid);
+                on.add(copyId);
+                const next = [...on];
+                Prefs.room(d, roomId).chars = next;
+                if (sid) d.storyChars[sid] = next;
+            }
+        });
+        if (openAfter) person = copyId;
+        draw();
+        flashSaved();
+        Kit.toast({ title: `'${src.name || '인물'}' 복제했어`, kind: 'ok' });
+    }
+
+    function deleteChar(id) {
+        Prefs.edit(d => {
+            d.characters = d.characters.filter(x => x.id !== id);
+            for (const r of Object.values(d.rooms)) if (r.chars) r.chars = r.chars.filter(x => x !== id);
+            for (const sid of Object.keys(d.storyChars || {})) d.storyChars[sid] = d.storyChars[sid].filter(x => x !== id);
+        });
+        if (person === id) person = null;
+        draw();
+        flashSaved();
+    }
+
+    function applyParsedImport(res, roomId) {
+        if (!res.chars.length) {
+            Kit.toast({ title: '가져올 캐릭터를 찾지 못했어', kind: 'bad', body: '이름: 외형 태그, 복사한 캐릭터, 또는 JSON을 넣어줘.' });
+            return;
+        }
+        const r = Prefs.importChars(res.chars, { roomId, activate: true });
+        pasteOpen = false;
+        pasteDraft = '';
+        if (res.chars.length === 1 && !res.chars[0].name && r.ids[0]) person = r.ids[0];
+        draw();
+        flashSaved();
+        const msg = [r.added && `새로 ${r.added}명`, r.updated && `업데이트 ${r.updated}명`].filter(Boolean).join(' · ');
+        const actions = res.style?.pos ? [{
+            label: '기본 스타일도 적용',
+            onClick: () => {
+                Prefs.edit(d => { d.style = { pos: res.style.pos, neg: res.style.neg || d.style.neg }; });
+                draw();
+                Kit.toast({ title: '기본 스타일도 적용했어', kind: 'ok' });
+            }
+        }] : undefined;
+        Kit.toast({ title: `캐릭터 ${msg || '가져왔어'}`, kind: 'ok', body: roomId ? '이 방에서도 바로 켜 뒀어.' : '', actions, timeout: actions ? 9000 : 4500 });
+    }
+
     async function act(name, btn) {
         const roomId = Site.room();
         switch (name) {
@@ -3932,25 +4390,97 @@ const Settings = (() => {
                 break;
             case 'person-new': {
                 const id = Prefs.newId('ch');
+                const sid = Site.storyPeek().id;
                 Prefs.edit(d => {
                     d.characters.push({ id, name: '', aliases: [], look: '', outfit: '', uc: '' });
-                    if (roomId) { const r = Prefs.room(d, roomId); r.chars = [...(r.chars || []), id]; }
+                    if (roomId) {
+                        const on = Prefs.activeCharIds(roomId, d, sid);
+                        on.add(id);
+                        const next = [...on];
+                        Prefs.room(d, roomId).chars = next;
+                        if (sid) d.storyChars[sid] = next;
+                    }
                 });
                 person = id;
                 draw();
                 win.el.querySelector('[data-c="name"]')?.focus();
                 break;
             }
-            case 'person-back': person = null; draw(); break;
+            case 'paste-toggle':
+                pasteOpen = !pasteOpen;
+                draw();
+                if (pasteOpen) win.el.querySelector('[data-paste-text]')?.focus();
+                break;
+            case 'paste-close':
+                pasteOpen = false;
+                draw();
+                break;
+            case 'paste-clipboard':
+                try {
+                    const clip = await navigator.clipboard.readText();
+                    if (!clip.trim()) { Kit.toast({ title: '클립보드가 비어 있어' }); break; }
+                    pasteDraft = clip;
+                    const ta = win.el.querySelector('[data-paste-text]');
+                    if (ta) { ta.value = clip; grow(ta); ta.focus(); }
+                    Kit.toast({ title: '클립보드 내용을 넣었어', kind: 'ok', body: '확인하고 [등록하기]를 눌러줘.' });
+                } catch (_) {
+                    Kit.toast({ title: '클립보드 읽기 권한이 없어', body: '아래 입력칸에 직접 Ctrl+V로 붙여넣어 줘.' });
+                    win.el.querySelector('[data-paste-text]')?.focus();
+                }
+                break;
+            case 'paste-apply':
+                applyParsedImport(Chars.parse(pasteDraft), roomId);
+                break;
+            case 'chars-file':
+                win?.el.querySelector('[data-chars-file]')?.click();
+                break;
+            case 'chars-copy': {
+                const p = Prefs.get();
+                const inRoom = Prefs.activeCharIds(roomId, p);
+                const list = visibleChars(p, roomId, inRoom).map(x => x.c);
+                if (!list.length) break;
+                await copyText(Chars.format(list), `캐릭터 ${list.length}명 복사했어`, '다른 곳에서 [붙여넣기]로 바로 넣을 수 있어.');
+                break;
+            }
+            case 'row-copy': {
+                const c = Prefs.get().characters.find(x => x.id === btn.dataset.id);
+                if (c) await copyText(Chars.format(c), `'${c.name || '인물'}' 복사했어`, '[붙여넣기]에 넣으면 그대로 복원돼.');
+                break;
+            }
+            case 'row-dup':
+                duplicateChar(btn.dataset.id, roomId, false);
+                break;
+            case 'row-del':
+                if (!Kit.confirmTap(btn, '삭제')) return;
+                deleteChar(btn.dataset.id);
+                break;
+            case 'person-back': flushPending(); person = null; draw(); break;
+            case 'person-copy': {
+                flushPending();
+                const c = Prefs.get().characters.find(x => x.id === person);
+                if (c) await copyText(Chars.format(c), `'${c.name || '인물'}' 복사했어`, '[붙여넣기]에 넣으면 그대로 복원돼.');
+                break;
+            }
+            case 'person-dup':
+                flushPending();
+                if (person) duplicateChar(person, roomId, true);
+                break;
             case 'person-del': {
                 if (!Kit.confirmTap(btn, '모든 방에서 삭제')) return;
-                const id = person;
+                if (person) deleteChar(person);
+                break;
+            }
+            case 'room-all-on':
+            case 'room-all-off': {
+                if (!roomId) break;
+                const sid = Site.storyPeek().id;
                 Prefs.edit(d => {
-                    d.characters = d.characters.filter(x => x.id !== id);
-                    for (const r of Object.values(d.rooms)) if (r.chars) r.chars = r.chars.filter(x => x !== id);
+                    const next = name === 'room-all-on' ? d.characters.map(c => c.id) : [];
+                    Prefs.room(d, roomId).chars = next;
+                    if (sid) d.storyChars[sid] = next;
                 });
-                person = null;
                 draw();
+                flashSaved();
                 break;
             }
             case 'person-lift':
@@ -3992,24 +4522,54 @@ const Settings = (() => {
         }
     }
 
-    let keyTimer = 0;
+    function savePersonField(field, value) {
+        editPerson(c => { c[field] = field === 'aliases' ? value.split(',').map(a => a.trim()).filter(Boolean) : value; });
+        if (field === 'look' || field === 'outfit') {
+            const box = win?.el.querySelector('[data-stray]');
+            const cur = Prefs.get().characters.find(x => x.id === person);
+            if (box && cur) box.innerHTML = strayHtml(cur);
+        }
+    }
+
     function wire(el) {
-        // 키는 치는 대로 저장 (Esc로 창을 닫아도 남게)
+        // 모든 입력칸은 치는 대로 자동 저장 (포커스 안 날림, 창 닫아도 유지)
         el.addEventListener('input', ev => {
-            const field = ev.target.dataset.secret;
-            if (!field) return;
-            clearTimeout(keyTimer);
-            keyTimer = setTimeout(() => saveKey(field, ev.target.value), 400);
+            const t = ev.target;
+            const d = t.dataset;
+            const roomId = Site.room();
+            if (t.tagName === 'TEXTAREA') grow(t);
+            if ('pasteText' in d) {
+                pasteDraft = t.value;
+            } else if ('charSearch' in d) {
+                charQuery = t.value;
+                const pos = t.selectionStart;
+                draw();
+                const again = win?.el.querySelector('[data-char-search]');
+                if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+            } else if (d.secret) {
+                scheduleSave(`secret:${d.secret}`, () => saveKey(d.secret, t.value), 350);
+            } else if (d.c) {
+                const val = t.value;
+                scheduleSave(`c:${person}:${d.c}`, () => savePersonField(d.c, val));
+            } else if (d.k && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) {
+                const val = 'num' in d ? Number(t.value) : t.value;
+                scheduleSave(`k:${d.k}`, () => Prefs.edit(p => assign(p, d.k, val)));
+            } else if (d.room && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) {
+                const val = t.value;
+                if (roomId) scheduleSave(`room:${roomId}:${d.room}`, () => Prefs.edit(p => { p.rooms[roomId] = { ...(p.rooms[roomId] || {}), [d.room]: val }; }));
+            }
         });
         el.addEventListener('click', ev => {
             const nav = ev.target.closest('[data-pane]');
-            if (nav) { pane = nav.dataset.pane; person = null; draw(); return; }
+            if (nav) { flushPending(); pane = nav.dataset.pane; person = null; draw(); return; }
             const who = ev.target.closest('[data-person]');
-            if (who) { person = who.dataset.person; draw(); return; }
+            if (who) { flushPending(); person = who.dataset.person; draw(); return; }
             const seg = ev.target.closest('.segmented button');
             if (seg) {
-                const set = SEGMENTS[seg.parentElement.dataset.seg];
-                if (set) Prefs.edit(d => set(d, seg.dataset.v));
+                const key = seg.parentElement.dataset.seg;
+                if (key === 'char-filter') { charFilter = seg.dataset.v; draw(); return; }
+                const set = SEGMENTS[key];
+                if (set) { Prefs.edit(d => set(d, seg.dataset.v)); flashSaved(); }
                 draw();
                 return;
             }
@@ -4020,7 +4580,17 @@ const Settings = (() => {
             const t = ev.target;
             const d = t.dataset;
             const roomId = Site.room();
-            if ('backupFile' in d) {
+            if ('charsFile' in d) {
+                const file = t.files?.[0];
+                t.value = '';
+                if (!file) return;
+                try {
+                    const data = JSON.parse(await file.text());
+                    applyParsedImport(Chars.fromJson(data), roomId);
+                } catch (e) {
+                    Kit.toast({ title: 'JSON을 읽지 못했어', kind: 'bad', body: String(e?.message || e) });
+                }
+            } else if ('backupFile' in d) {
                 const file = t.files?.[0];
                 t.value = '';
                 if (!file) return;
@@ -4039,17 +4609,22 @@ const Settings = (() => {
                     Kit.toast({ title: '백업을 불러오지 못했어', kind: 'bad', body: String(e?.message || e) });
                 }
             } else if (d.secret) {
-                clearTimeout(keyTimer);
+                cancelPending(`secret:${d.secret}`);
                 saveKey(d.secret, t.value);
+                flashSaved();
             } else if (d.k) {
+                cancelPending(`k:${d.k}`);
                 const value = 'num' in d ? Number(t.value) : t.value;
                 Prefs.edit(p => assign(p, d.k, value));
+                flashSaved();
                 if (d.k === 'model') draw();
             } else if (d.c) {
-                editPerson(c => { c[d.c] = d.c === 'aliases' ? t.value.split(',').map(a => a.trim()).filter(Boolean) : t.value; });
-                if (d.c === 'look' || d.c === 'outfit') draw();
+                cancelPending(`c:${person}:${d.c}`);
+                savePersonField(d.c, t.value);
+                flashSaved();
             } else if (d.room) {
-                if (roomId) Prefs.edit(p => { p.rooms[roomId] = { ...(p.rooms[roomId] || {}), [d.room]: t.value }; });
+                cancelPending(`room:${roomId}:${d.room}`);
+                if (roomId) { Prefs.edit(p => { p.rooms[roomId] = { ...(p.rooms[roomId] || {}), [d.room]: t.value }; }); flashSaved(); }
             } else if (d.sw) {
                 toggled(d.sw, t.checked, roomId);
             }
@@ -4062,18 +4637,18 @@ const Settings = (() => {
         } else if (name.startsWith('folder-')) {
             const key = name.slice(7);
             Prefs.edit(p => { p.folder[key] = on; });
+            flashSaved();
             if (key === 'enabled' && on) Disk.status().then(st => { if (!st.set) win?.el.querySelector('[data-do="folder-pick"]')?.click(); });
         } else if (name === 'qualityV45' || name === 'useCoords') {
             Prefs.edit(p => { p.gen[name] = on; });
+            flashSaved();
         } else if (name === 'person-room' || name.startsWith('room-')) {
             if (!roomId) return;
             const id = name === 'person-room' ? person : name.slice(5);
-            Prefs.edit(p => {
-                const r = Prefs.room(p, roomId);
-                const ids = new Set(r.chars || []);
-                if (on) ids.add(id); else ids.delete(id);
-                r.chars = [...ids];
-            });
+            Prefs.setRoomChar(roomId, id, on);
+            flashSaved();
+            if (pane === 'chars' && !person) draw();
+            if (pane === 'room') draw();
         }
     }
 

@@ -7,7 +7,7 @@ const src = path => readFileSync(`${root}src/${path}`, 'utf8');
 const { version } = JSON.parse(readFileSync(`${root}package.json`, 'utf8'));
 
 export const MODULES = [
-    'lib/tags.js', 'lib/compose.js', 'lib/plan.js', 'lib/novelai.js',
+    'lib/tags.js', 'lib/compose.js', 'lib/plan.js', 'lib/novelai.js', 'lib/chars.js',
     'net/http.js', 'net/analyst.js',
     'data/prefs.js', 'data/vault.js',
     'page/site.js', 'page/disk.js', 'data/import2.js',

@@ -238,6 +238,7 @@ const Studio = (() => {
               ${saved
                 ? `<button class="iconbutton is-small" data-do="reload-look" data-i="${i}" title="저장된 외형으로 되돌리기">${icon.again}</button>`
                 : `<button class="button is-ghost" data-do="adopt" data-i="${i}" title="다음 장면부터 같은 외형으로 그리게 캐릭터로 저장">${icon.add}등록</button>`}
+              <button class="iconbutton is-small" data-do="copy-char" data-i="${i}" title="이 인물 복사">${icon.copy}</button>
               <button class="iconbutton is-small" data-do="remove-char" data-i="${i}" title="이 칸 빼기">${icon.close}</button>
               ${Kit.toggle(`char${i}`, !off)}
             </div>
@@ -434,7 +435,7 @@ const Studio = (() => {
         'add-char': btn => {
             const p = Prefs.get();
             const here = new Set(s.state.chars.map(c => c.id));
-            const inRoom = new Set(p.rooms?.[s.roomId]?.chars || []);
+            const inRoom = Prefs.activeCharIds(s.roomId, p);
             const left = p.characters.filter(c => !here.has(c.id));
             const items = left.length ? [{ header: '등록 인물' }, ...left.map(c => ({ label: c.name, sub: inRoom.has(c.id) ? '이 방에서 사용 중' : '다른 방 인물', value: c }))] : [];
             Kit.menu(btn, [...items, { sep: true }, { label: '빈 엑스트라 칸', value: 'extra' }], ({ value }) => {
@@ -457,6 +458,13 @@ const Studio = (() => {
             c.source = 'saved';
             draw();
             Kit.toast({ title: `'${c.name}'을(를) 등록했어`, kind: 'ok', body: '이 채팅방에서 켜졌어. 이름과 외형은 설정 → 캐릭터에서 다듬을 수 있어.' });
+        },
+        'copy-char': async btn => {
+            const c = s.state.chars[Number(btn.dataset.i)];
+            if (!c) return;
+            const text = Chars.format({ name: c.name, aliases: c.aliases, look: c.look, outfit: '', uc: c.uc });
+            try { await navigator.clipboard.writeText(text); } catch (_) { /* 무시 */ }
+            Kit.toast({ title: `'${c.name || '인물'}' 복사했어`, kind: 'ok', body: '설정 → 캐릭터 → 붙여넣기로 바로 등록할 수 있어.' });
         },
         'remove-char': btn => { s.state.chars.splice(Number(btn.dataset.i), 1); draw(); },
         'reload-look': btn => {
