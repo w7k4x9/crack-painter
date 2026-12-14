@@ -122,6 +122,47 @@ const Engine = (() => {
         return state;
     }
 
+    /** 현재 스튜디오 프롬프트를 AI 수정 요청으로 다듬는다 (기존 인물·외형·스타일·문단 위치 유지). */
+    async function refine(currentState, request, signal) {
+        const s = Prefs.get();
+        if (s.analyzer.provider === 'none') throw Object.assign(new Error('장면 분석 AI가 꺼져 있어. 설정 → 연결에서 AI를 켜 줘.'), { pane: 'api' });
+        const roomId = Site.room();
+        const { people, focus, chars } = castFor(roomId, s);
+        const camera = s.scene.camera || 'pov';
+        const plan = await Analyst.refine({
+            state: currentState,
+            request,
+            characters: chars.length ? chars : s.characters.slice(0, 20),
+            note: s.rooms?.[roomId]?.note || '',
+            camera
+        }, { prefs: s, keys: Prefs.keys(), signal });
+
+        // 기존 스튜디오 캐릭터의 id·외형·UC를 우선 보존하고 행동·표정·문장·의상 변경만 반영
+        const prevChars = currentState?.chars || [];
+        const lib = [...prevChars.map(c => ({ id: c.id, name: c.name, aliases: c.aliases || [], look: c.look, outfit: '', uc: c.uc || '' })), ...chars];
+        const next = Plan.toState(plan, lib, currentState?.style || s.style, s.characters);
+        next.chars = next.chars.map(c => {
+            const matchedPrev = prevChars.find(p => p.id === c.id || (p.name && p.name === c.name));
+            if (matchedPrev) {
+                const rawItem = (plan.characters || []).find(it => it.id === matchedPrev.id || it.name === matchedPrev.name);
+                const outfitMode = String(rawItem?.outfit?.mode || 'keep').toLowerCase();
+                return {
+                    ...matchedPrev,
+                    look: outfitMode === 'keep' ? matchedPrev.look : c.look,
+                    action: c.action,
+                    caption: c.caption,
+                    position: c.position || matchedPrev.position,
+                    enabled: matchedPrev.enabled !== false
+                };
+            }
+            return c;
+        });
+        next.paragraph = currentState?.paragraph ?? 0;
+        next.scene.count = currentState?.scene?.count || '';
+        next.neg = currentState?.neg || '';
+        return Plan.applyCamera(limit(Plan.clean(next), people, focus), camera);
+    }
+
     // ── 생성 → 저장 → 채팅에 표시 ───────────────────────
     async function generate({ roomId, messageKey, markdown, state, model, gen, signal }) {
         const assembled = Compose.build(state, model);
@@ -264,5 +305,5 @@ const Engine = (() => {
         Disk.download(blob, `crack-painter_${(title || 'scene').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40)}_${seed}.png`);
     }
 
-    return { running, copy, imageUrl, forgetAll, records, report, analyze, generate, genPrefs, ready, adopt, begin, quick, reroll, removeShot, downloadShot };
+    return { running, copy, imageUrl, forgetAll, records, report, analyze, refine, generate, genPrefs, ready, adopt, begin, quick, reroll, removeShot, downloadShot };
 })();

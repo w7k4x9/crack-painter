@@ -64,8 +64,9 @@ const Analyst = (() => {
 - outfit 은 이 장면에서 옷이 실제로 바뀐 경우에만 replace 나 modify 로 쓴다. 예: 재킷을 벗었다 → modify, remove "jacket".
 - 이름과 고유명사는 tags 에도 caption 에도 넣지 않는다. caption 에서 인물을 가리킬 때는 "the man on the right" 처럼 화면 속 위치로 부른다.
 
-규칙 2 · 원문에 있는 것만
+규칙 2 · 원문에 있는 것만 (단, 사용자 수정 요청이 최우선)
 - 대상 답변과 앞 대화에 나온 것만 그린다. 원문에 없는 스킨십, 표정, 소품, 노출을 지어내지 않는다.
+- 단, [사용자 수정 요청]이 있으면 원문보다 사용자 요청이 최우선이다. 원문에 없는 표정·눈물·포즈·배경·조명·의상이라도 사용자가 요청했으면 반드시 확실한 태그로 반영한다.
 - 다른 시점에 일어난 동작들을 한 화면에 합치지 않는다. 대사 속의 상상이나 계획은 그리지 않는다.
 - characters 에는 그 순간 화면에 실제로 보이는 인물만 넣는다. 1인칭 화자 본인은 넣지 않는다.
 - insertAfterParagraph 는 고른 순간이 끝나는 문단의 번호다.
@@ -276,9 +277,79 @@ ${v5
         return Plan.parse(reply);
     }
 
+    function refineSystem(family) {
+        const v5 = family === 'v5';
+        const sceneCaption = v5 ? '영어 현재형 짧은 문장 1~3개 (수정 요청 반영)' : '빈 문자열';
+        const charCaption = v5 ? '이 인물에게만 해당하는 영어 문장 0~2개 (수정 요청 반영)' : '빈 문자열';
+        return `역할: 현재 NovelAI 삽화 프롬프트를 사용자의 수정 요청에 맞게 고치는 연출 담당.
+할 일: 아래 [현재 프롬프트]를 바탕으로 [사용자 수정 요청]을 확실하게 반영해, 아래 모양의 JSON 하나만 돌려준다. JSON 밖에 아무것도 쓰지 않는다(설명, 코드펜스 없음).
+
+{
+  "title": "장면 제목, 한국어 15자 이내",
+  "moment": "수정된 장면을 한국어 한 문장으로",
+  "scene": {
+    "composition": "카메라 거리와 각도 Danbooru 태그",
+    "tags": "장소, 배경, 시간대, 날씨, 조명, 소품 Danbooru 태그",
+    "caption": "${sceneCaption}"
+  },
+  "characters": [
+    {
+      "id": "기존 인물의 id 그대로 유지 (새 등록 인물이면 그 id, 미등록이면 빈 문자열)",
+      "name": "인물 이름 그대로 유지",
+      "look": "기존 인물은 빈 문자열 (옷을 바꿀 때만 outfit 사용). 새로 추가하는 미등록 인물만 외형 채움",
+      "tags": "이 인물의 수정된 자세, 표정, 시선, 동작 Danbooru 태그",
+      "caption": "${charCaption}",
+      "position": "left | center | right",
+      "outfit": { "mode": "keep | replace | modify", "add": "", "remove": "" }
+    }
+  ]
+}
+
+규칙:
+1. [사용자 수정 요청]이 절대 최우선이다. 원문에 없는 표정·눈물·감정·자세·구도·배경·조명·소품·의상이라도 사용자가 요청했으면 반드시 강하고 명확한 Danbooru 태그(필요하면 1.3::...:: 같은 가중치 포함)로 반영한다.
+2. 요청과 충돌하는 기존 태그는 반드시 제거한다 (예: '슬픈 눈물' 요청 시 기존 smile, happy, cheerful 등은 삭제하고 sad, crying, tears, tear-filled eyes, glistening eyes 등 추가).
+3. 사용자가 바꾸라고 하지 않은 인물(id·name·배치)과 나머지 배경·구도는 최대한 그대로 유지한다.
+4. 작가, 화풍, 퀄리티, 연도 태그(artist:…, masterpiece 등)와 인원수 태그(1girl, solo 등)는 쓰지 않는다.
+5. ${v5 ? 'V5는 문장을 잘 알아듣는다. 수정된 표정·빛·분위기를 caption 영어 문장에도 자연스럽게 반영한다.' : 'V4.5는 caption을 빈 문자열로 둔다.'}`;
+    }
+
+    function refineUser({ state, request, characters, note, camera }) {
+        const currentChars = (state?.chars || []).map((c, i) =>
+            `- slot=${i} | id=${c.id || ''} | 이름=${c.name || `인물 ${i + 1}`} | 위치=${c.position || 'auto'} | 외형=${String(c.look || '').slice(0, 160)} | 현재 행동·표정=${c.action || ''}${c.caption ? ` | 현재 문장=${c.caption}` : ''}`
+        ).join('\n') || '(현재 인물 없음)';
+        const reg = (characters || []).length
+            ? characters.map(c => `- id=${c.id} | 이름=${c.name}${c.aliases?.length ? ` (${c.aliases.join(', ')})` : ''}`).join('\n')
+            : '';
+        return [
+            `[현재 프롬프트]\n제목: ${state?.title || ''}\n장면 태그: ${state?.scene?.tags || ''}${state?.scene?.caption ? `\n장면 문장: ${state.scene.caption}` : ''}\n인물:\n${currentChars}`,
+            reg && `[참고 · 등록 인물 목록]\n${reg}`,
+            note && `[세계관·장소 메모]\n${note}`,
+            cameraRule(camera),
+            `[사용자 수정 요청 · 절대 최우선]\n${request}`
+        ].filter(Boolean).join('\n\n');
+    }
+
+    async function refine(input, { prefs, keys, signal }) {
+        const a = prefs.analyzer;
+        const pick = {
+            claude: [keys.claudeKey, a.claudeModel],
+            deepseek: [keys.deepseekKey, a.deepseekModel],
+            gemini: [keys.geminiKey, a.geminiModel]
+        }[a.provider] || [keys.geminiKey, a.geminiModel];
+        const reply = await ask(a.provider, {
+            key: pick[0],
+            model: pick[1],
+            thinking: a.thinking,
+            sys: refineSystem(Models.get(prefs.model).family),
+            prompt: refineUser(input),
+            signal
+        });
+        return Plan.parse(reply);
+    }
+
     async function ping(provider, key, model) {
         return Plan.parse(await ask(provider, { key, model, thinking: 'fast', sys: 'Reply with JSON only.', prompt: 'Return {"ok":true}' }));
     }
 
-    return { GEMINI_MODELS, CLAUDE_MODELS, DEEPSEEK_MODELS, system, user, run, ping };
+    return { GEMINI_MODELS, CLAUDE_MODELS, DEEPSEEK_MODELS, system, user, run, refine, refineUser, ping };
 })();

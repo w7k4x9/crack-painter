@@ -363,3 +363,38 @@ test('인물 매칭: 풀네임/호칭/괄호/미활성 방/대명사 폴백', ()
     assert.equal(byAll.chars[0].id, 'ch_gray');
     assert.equal(byAll.chars[0].source, 'saved');
 });
+
+test('AI 수정 요청(refine): 현재 프롬프트와 요청을 전달하고 수정된 JSON을 반환', async () => {
+    const sent = [];
+    const { Analyst } = loadPrefsAndAnalyst({
+        httpSend: async req => {
+            sent.push(structuredClone(req));
+            return {
+                content: [{
+                    type: 'text',
+                    text: JSON.stringify({
+                        title: '눈물 흘리는 그레이슨',
+                        moment: '그레이슨이 슬픈 눈물을 흘린다',
+                        scene: { composition: '2::pov, portrait, candid shot::', tags: 'indoors, dim lighting', caption: '' },
+                        characters: [{ id: 'ch_gray', name: '그레이슨', look: '', tags: '1.4::crying, tears, sad expression::', caption: '', position: 'center', outfit: { mode: 'keep' } }]
+                    })
+                }]
+            };
+        }
+    });
+    const state = {
+        title: '미소',
+        scene: { tags: '2::pov, portrait, candid shot::, indoors, warm lighting', caption: '' },
+        chars: [{ id: 'ch_gray', name: '그레이슨', look: '1boy, blonde hair', action: 'smiling', caption: '', position: 'center' }]
+    };
+    const plan = await Analyst.refine(
+        { state, request: '슬픈 눈물이 나오게끔 조정해줘', characters: [{ id: 'ch_gray', name: '그레이슨', aliases: [] }], note: '', camera: 'pov' },
+        { prefs: { model: V5, analyzer: { provider: 'claude', claudeModel: 'claude-sonnet-5-5', thinking: 'auto' } }, keys: { claudeKey: 'sk-ant-test' } }
+    );
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].data.messages[0].content, /슬픈 눈물이 나오게끔 조정해줘/);
+    assert.match(sent[0].data.messages[0].content, /smiling/);
+    assert.match(sent[0].data.system, /절대 최우선/);
+    assert.equal(plan.characters[0].id, 'ch_gray');
+    assert.match(plan.characters[0].tags, /tears/);
+});

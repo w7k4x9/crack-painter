@@ -87,9 +87,42 @@ const Studio = (() => {
         }
     }
 
+    async function refine(andGenerate = false) {
+        const me = s;
+        if (!me || busy()) return;
+        const request = me.request.trim();
+        if (!request) {
+            Kit.toast({ title: '원하는 수정 내용을 적어 줘', body: '예: 슬픈 눈물이 흐르게, 더 가까이 클로즈업, 조명 어둡게' });
+            me.win.el.querySelector('[data-request]')?.focus();
+            return;
+        }
+        if (!me.state) { analyze({ request }); return; }
+        if (andGenerate) Disk.warm();
+        me.controller = new AbortController();
+        Object.assign(me, { phase: 'analyzing', phaseText: '요청대로 프롬프트 조정하는 중', error: '' });
+        draw();
+        let ok = false;
+        try {
+            const next = await Engine.refine(me.state, request, me.controller.signal);
+            if (s !== me) return;
+            Object.assign(me, { state: next, request: '', dirty: true, restored: false });
+            ok = true;
+        } catch (err) {
+            if (s !== me) return;
+            if (err?.name !== 'AbortError') { me.error = err.message; Engine.report(err, '프롬프트 수정 실패'); }
+        } finally {
+            if (s === me) { Object.assign(me, { phase: 'idle', controller: null }); draw(); }
+        }
+        if (ok && s === me) {
+            if (andGenerate) generate();
+            else Kit.toast({ title: '요청대로 프롬프트를 고쳤어', kind: 'ok', body: '확인하고 [생성]을 눌러줘.' });
+        }
+    }
+
     function reanalyze() {
         const request = s.request.trim();
-        analyze({ fixedParagraph: request ? s.state?.paragraph : undefined, request: request || undefined });
+        if (request && s.state) { refine(false); return; }
+        analyze();
     }
 
     async function generate() {
@@ -175,13 +208,17 @@ const Studio = (() => {
         const paraChoices = s.paragraphs.map(p => [p.index, `문단 ${p.index + 1} · ${p.text.slice(0, 34)}${p.text.length > 34 ? '…' : ''}`]);
         const ucChoices = [[2, 'UC 프리셋 없음'], ...Object.keys(Nai.ucTable(s.model)).map(k => [k, `${Nai.UC_NAMES[k]} UC`])];
         return `
-        <div class="caption">장면</div>
+        <div class="caption"><span>장면 · AI 수정</span><span class="fill"></span><button class="button is-ghost" data-do="reanalyze-fresh" title="채팅 답변을 처음부터 새로 분석">${icon.again}처음부터 다시 분석</button></div>
         <div class="card">
           <div class="cell"><span class="cell-label"><b>넣을 위치</b></span><select class="dropdown" data-para style="max-width:240px">${Kit.options(paraChoices, st.paragraph)}</select></div>
           ${st.moment ? `<div class="cell"><span class="cell-label dim">${esc(st.moment)}</span></div>` : ''}
-          <div class="cell">
-            <input class="input" data-request placeholder="고쳐 달라고 하기 · 예: 더 멀리서, 창가 쪽 순간으로" value="${esc(s.request)}">
-            <button class="button" data-do="reanalyze">${icon.magic}다시 분석</button>
+          <div class="cell is-col">
+            <input class="input" data-request placeholder="AI에게 수정 부탁 · 예: 슬픈 눈물이 흐르게, 더 가까이, 어두운 조명…" value="${esc(s.request)}">
+            <div class="line">
+              <span class="dim small fill">현재 프롬프트·인물은 유지하고 원하는 부분만 고쳐 줘 (Enter)</span>
+              <button class="button" data-do="refine">${icon.magic}AI 수정</button>
+              <button class="button is-primary" data-do="refine-go">${icon.bolt}수정 후 생성</button>
+            </div>
           </div>
         </div>
 
@@ -403,7 +440,10 @@ const Studio = (() => {
         gallery: () => Gallery.open(),
         cancel: () => s.controller?.abort(),
         generate: () => generate(),
+        refine: () => refine(false),
+        'refine-go': () => refine(true),
         reanalyze: () => reanalyze(),
+        'reanalyze-fresh': () => analyze(),
         'save-style': () => {
             const { pos, neg } = s.state.style;
             Prefs.edit(d => { d.style = { pos, neg }; });
