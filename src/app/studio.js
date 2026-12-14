@@ -23,7 +23,7 @@ const Studio = (() => {
             roomId: Site.room(), messageKey, markdown,
             paragraphs: Site.paragraphs(markdown),
             state: null, model: p.model, gen: { ...p.gen, seed: '' },
-            styleEdited: false, dirty: false, restored: false, showMore: false,
+            styleEdited: false, dirty: false, restored: false, showMore: false, showGen: false,
             phase: 'idle', phaseText: '', error: '', controller: null,
             rec: null, view: -1, request: ''
         };
@@ -203,15 +203,33 @@ const Studio = (() => {
     const area = (bind, value, { mono = true, short = false, placeholder = '' } = {}) =>
         `<textarea class="textarea${mono ? ' is-mono' : ''}${short ? ' is-short' : ''}" data-bind="${bind}" spellcheck="false" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`;
 
+    const SAMPLERS = [
+        ['k_euler_ancestral', 'Euler Ancestral'], ['k_euler', 'Euler'],
+        ['k_dpmpp_2s_ancestral', 'DPM++ 2S Ancestral'], ['k_dpmpp_2m_sde', 'DPM++ 2M SDE'],
+        ['k_dpmpp_2m', 'DPM++ 2M'], ['k_dpmpp_sde', 'DPM++ SDE']
+    ];
+    const NOISES = [['karras', 'Karras'], ['exponential', 'Exponential'], ['polyexponential', 'Polyexponential']];
+
     function panelHtml() {
         const st = s.state;
         const m = Models.get(s.model);
-        const paraChoices = s.paragraphs.map(p => [p.index, `문단 ${p.index + 1} · ${p.text.slice(0, 34)}${p.text.length > 34 ? '…' : ''}`]);
+        const p = Prefs.get();
+        const r = s.roomId ? (p.rooms?.[s.roomId] || {}) : {};
+        const curCam = r.camera && r.camera !== 'default' ? r.camera : (p.scene.camera || 'pov');
+        const curPeople = r.people && r.people !== 'default' ? String(r.people) : String(p.scene.people || 'auto');
+        const g = s.gen;
+        const isV5 = v5();
+        const cfg = isV5 ? g.scaleV5 : g.scaleV45;
+        const rescale = isV5 ? g.rescaleV5 : g.rescaleV45;
+        const samplerShort = (SAMPLERS.find(([k]) => k === g.sampler)?.[1] || g.sampler).replace('Ancestral', 'A');
+        const paraChoices = s.paragraphs.map(x => [x.index, `문단 ${x.index + 1} · ${x.text.slice(0, 34)}${x.text.length > 34 ? '…' : ''}`]);
         const ucChoices = [[2, 'UC 프리셋 없음'], ...Object.keys(Nai.ucTable(s.model)).map(k => [k, `${Nai.UC_NAMES[k]} UC`])];
         return `
         <div class="caption"><span>장면 · AI 수정</span><span class="fill"></span><button class="button is-ghost is-mini" data-do="reanalyze-fresh" title="채팅 답변을 처음부터 새로 분석">${icon.again}처음부터 다시</button></div>
         <div class="card">
           <div class="cell"><span class="cell-label"><b>넣을 위치</b></span><select class="dropdown" data-para style="max-width:240px">${Kit.options(paraChoices, st.paragraph)}</select></div>
+          <div class="cell"><span class="cell-label"><b>카메라</b></span>${Kit.seg('camera', [['observer', '3인칭'], ['pov', 'POV'], ['free', '자유']], curCam, 'is-small')}</div>
+          <div class="cell"><span class="cell-label"><b>그릴 인원</b></span>${Kit.seg('people', [['auto', '자동'], ['1', '1명'], ['2', '2명'], ['3', '3명']], curPeople, 'is-small')}</div>
           ${st.moment ? `<div class="cell"><span class="cell-label dim">${esc(st.moment)}</span></div>` : ''}
           <div class="cell is-col">
             <input class="input" data-request placeholder="AI에게 수정 부탁 · 예: 슬픈 눈물이 흐르게, 더 가까이, 어두운 조명…" value="${esc(s.request)}">
@@ -237,7 +255,7 @@ const Studio = (() => {
             <div class="block-head"><span class="swatch k-scene"></span><span class="block-name">장면</span><span class="dim small">인원수 · 구도 · 배경 · 조명 — AI</span></div>
             <div class="line"><span class="sublabel" style="width:44px">인원수</span><input class="input is-mono" data-bind="scene.count" placeholder="자동: ${esc(Compose.autoCount(st, s.model) || '없음')}" value="${esc(st.scene.count)}"></div>
             ${area('scene.tags', st.scene.tags, { placeholder: 'cowboy shot, indoors, bedroom, night, lamplight…' })}
-            ${v5() ? `${sub('장면 문장', 'V5 자연어')}${area('scene.caption', st.scene.caption, { mono: false, short: true, placeholder: 'Soft light falls from the window on the left…' })}` : ''}
+            ${isV5 ? `${sub('장면 문장', 'V5 자연어')}${area('scene.caption', st.scene.caption, { mono: false, short: true, placeholder: 'Soft light falls from the window on the left…' })}` : ''}
           </div>
         </div>
 
@@ -247,7 +265,7 @@ const Studio = (() => {
           <div class="cell is-foot"><button class="button is-ghost is-mini" data-do="add-char" style="margin-left:-6px">${icon.add}인물 추가</button><span class="fill"></span><span class="dim small">${m.label} 최대 ${m.maxChars}명</span></div>
         </div>
 
-        <details class="more"${s.showMore ? ' open' : ''}><summary class="caption">${icon.chevron}<span>네거티브 · UC</span><span class="dim" style="font-weight:400">필요할 때만</span></summary>
+        <details class="more" data-more="neg"${s.showMore ? ' open' : ''}><summary class="caption">${icon.chevron}<span>네거티브 · UC</span><span class="dim" style="font-weight:400">필요할 때만</span></summary>
           <div class="card"><div class="block">
             <div class="line"><span class="sublabel fill">기본 네거티브 <span class="dim">스타일과 같이 저장</span></span>
               <select class="dropdown" data-uc style="width:auto">${Kit.options(ucChoices, Nai.ucPick(s.model, s.gen.ucPreset))}</select></div>
@@ -255,6 +273,24 @@ const Studio = (() => {
             ${sub('이 장면만')}
             ${area('neg', st.neg, { short: true })}
           </div></div>
+        </details>
+
+        <details class="more" data-more="gen"${s.showGen ? ' open' : ''}><summary class="caption">${icon.chevron}<span>생성 옵션</span><span class="dim" style="font-weight:400" data-gen-sum>${esc(g.steps)}스텝 · CFG ${esc(cfg)} · ${esc(samplerShort)}</span></summary>
+          <div class="card">
+            <div class="cell is-col">
+              <div class="gen-grid">
+                <label>스텝<input class="input is-num is-mono" type="number" step="1" data-gen="steps" data-num value="${esc(g.steps)}"></label>
+                <label>Guidance<input class="input is-num is-mono" type="number" step="0.1" data-gen="${isV5 ? 'scaleV5' : 'scaleV45'}" data-num value="${esc(cfg)}"></label>
+                <label>Rescale<input class="input is-num is-mono" type="number" step="0.01" data-gen="${isV5 ? 'rescaleV5' : 'rescaleV45'}" data-num value="${esc(rescale)}"></label>
+              </div>
+            </div>
+            <div class="cell"><span class="cell-label"><b>샘플러</b></span><select class="dropdown" data-gen="sampler" style="width:auto">${Kit.options(SAMPLERS, g.sampler)}</select></div>
+            <div class="cell"><span class="cell-label"><b>노이즈 스케줄</b></span><select class="dropdown" data-gen="noise" style="width:auto">${Kit.options(NOISES, g.noise)}</select></div>
+            <div class="cell"><span class="cell-label"><b>퀄리티 태그</b></span>${isV5
+                ? Kit.seg('qualityV5', [['none', '없음'], ['light', 'Light'], ['standard', 'Standard']], g.qualityV5, 'is-small')
+                : Kit.toggle('qualityV45', g.qualityV45 !== false)}</div>
+            <div class="cell"><span class="cell-label"><b>좌우 위치 지정</b><small>2명 이상일 때 좌·중·우 선택</small></span>${Kit.toggle('useCoords', Boolean(g.useCoords))}</div>
+          </div>
         </details>
 
         <div class="hints" data-hints></div>
@@ -397,6 +433,23 @@ const Studio = (() => {
                 s.gen.ucPreset = Number(t.value);
                 Prefs.edit(d => { d.gen.ucPreset = Number(t.value); });
                 update();
+            } else if (t.dataset.gen) {
+                const key = t.dataset.gen;
+                const val = 'num' in t.dataset ? Number(t.value) : t.value;
+                s.gen[key] = val;
+                Prefs.edit(d => { d.gen[key] = val; });
+                const sum = s.win.body.querySelector('[data-gen-sum]');
+                if (sum) {
+                    const cfg = v5() ? s.gen.scaleV5 : s.gen.scaleV45;
+                    const sName = (SAMPLERS.find(([k]) => k === s.gen.sampler)?.[1] || s.gen.sampler).replace('Ancestral', 'A');
+                    sum.textContent = `${s.gen.steps}스텝 · CFG ${cfg} · ${sName}`;
+                }
+                update();
+            } else if (t.dataset.sw === 'qualityV45' || t.dataset.sw === 'useCoords') {
+                const key = t.dataset.sw;
+                s.gen[key] = t.checked;
+                Prefs.edit(d => { d.gen[key] = t.checked; });
+                draw();
             } else if (t.dataset.sw?.startsWith('char')) {
                 s.state.chars[Number(t.dataset.sw.slice(4))].enabled = t.checked;
                 draw();
@@ -404,6 +457,8 @@ const Studio = (() => {
         });
         el.addEventListener('toggle', ev => {
             if (!s || !ev.target.matches?.('details.more')) return;
+            const which = ev.target.dataset.more;
+            if (which === 'gen') { s.showGen = ev.target.open; return; }
             if (s.showMore !== ev.target.open) { s.showMore = ev.target.open; draw(); }
         }, true);
         el.addEventListener('keydown', ev => {
@@ -427,6 +482,24 @@ const Studio = (() => {
         if (name === 'size') {
             s.gen.size = v;
             Prefs.edit(d => { d.gen.size = v; });
+        } else if (name === 'qualityV5') {
+            s.gen.qualityV5 = v;
+            Prefs.edit(d => { d.gen.qualityV5 = v; });
+        } else if (name === 'camera') {
+            Prefs.edit(d => {
+                if (s.roomId) Prefs.room(d, s.roomId).camera = v;
+                else d.scene.camera = v;
+            });
+            if (s.state) {
+                if (v === 'free') Plan.stripCamera(s.state);
+                else Plan.applyCamera(s.state, v);
+                s.dirty = true;
+            }
+        } else if (name === 'people') {
+            Prefs.edit(d => {
+                if (s.roomId) Prefs.room(d, s.roomId).people = v;
+                else d.scene.people = v;
+            });
         } else if (name.startsWith('pos')) {
             const c = s.state.chars[Number(name.slice(3))];
             c.position = c.position === v ? null : v;

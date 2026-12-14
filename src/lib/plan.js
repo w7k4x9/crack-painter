@@ -183,6 +183,14 @@ const Plan = (() => {
         return state;
     }
 
+    /** 카메라 고정 구도 태그(POV/3인칭)를 제거한다 (자유 모드로 전환 시). */
+    function stripCamera(state) {
+        if (!state?.scene) return state;
+        const drop = new Set([T.key(CAMERA_POV), T.key(CAMERA_OBSERVER)]);
+        state.scene.tags = T.join(T.split(state.scene.tags).filter(t => !drop.has(T.key(t))));
+        return state;
+    }
+
     /** 코드펜스나 앞뒤 설명이 붙은 응답에서도 JSON을 꺼낸다. */
     function parse(reply) {
         const raw = String(reply || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -196,5 +204,5 @@ const Plan = (() => {
         }
     }
 
-    return { toState, clean, applyCamera, dress, parse, CAMERA_TAG: CAMERA_POV, CAMERA_OBSERVER };
+    return { toState, clean, applyCamera, stripCamera, dress, parse, CAMERA_TAG: CAMERA_POV, CAMERA_OBSERVER };
 })();

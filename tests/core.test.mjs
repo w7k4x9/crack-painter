@@ -414,6 +414,10 @@ test('카메라 3인칭(유저 미참여) 모드: 4::bust shot, close-up, candid
     Plan.applyCamera(st, 'observer');
     assert.equal(st.scene.tags, '4::bust shot, close-up, candid shot::, indoors, warm lighting');
     assert.equal(st.chars[0].action, 'smiling, arms crossed');
+
+    // 자유 모드로 전환하면 고정 구도 태그만 깔끔히 제거된다
+    Plan.stripCamera(st);
+    assert.equal(st.scene.tags, 'indoors, warm lighting');
 });
 
 test('기본 의상 전달 및 변경(부분 매칭 제거·전면 교체·알몸/상의탈의 충돌 방지)', () => {
