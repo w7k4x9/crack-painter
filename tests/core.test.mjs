@@ -438,3 +438,17 @@ test('기본 의상 전달 및 변경(부분 매칭 제거·전면 교체·알�
     assert.equal(Plan.dress(gray, { mode: 'keep' }, 'nude, lying on bed'), longLook);
     assert.doesNotMatch(Plan.dress(gray, { mode: 'keep' }, 'shirtless, wet hair'), /polo shirt|sweater/);
 });
+
+test('스토리별 스타일 프리셋 지정 및 기본 스타일 폴백', () => {
+    const { Prefs } = loadPrefsAndAnalyst();
+    Prefs.edit(d => {
+        d.style = { pos: 'artist:base', neg: 'lowres' };
+        d.presets.push({ id: 'ps_water', name: '수채화', pos: 'artist:kawacy, watercolor', neg: '3d' });
+        d.storyStyle.story_a = 'ps_water';
+    });
+    assert.deepEqual(Prefs.styleFor('story_a'), { pos: 'artist:kawacy, watercolor', neg: '3d' });
+    assert.deepEqual(Prefs.styleFor('story_b'), { pos: 'artist:base', neg: 'lowres' });
+    // 프리셋 삭제 시 기본 스타일로 안전 폴백
+    Prefs.edit(d => { d.presets = []; });
+    assert.deepEqual(Prefs.styleFor('story_a'), { pos: 'artist:base', neg: 'lowres' });
+});

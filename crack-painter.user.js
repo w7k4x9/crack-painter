@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         크랙 페인터
 // @namespace    https://github.com/w7k4x9/crack-painter
-// @version      2.5.4
+// @version      2.6.0
 // @description  크랙(crack.wrtn.ai) 채팅 장면을 NovelAI 삽화로. 작가·화풍은 베이스, 인물은 캐릭터 칸으로 정확히 나눠 보냄.
 // @author       w7k4x9
 // @match        https://crack.wrtn.ai/*
@@ -27,7 +27,7 @@
 (() => {
 'use strict';
 
-const VERSION = "2.5.4";
+const VERSION = "2.6.0";
 
 const SHELL_CSS = "/* 크랙 페인터 · 창과 컨트롤 (Shadow DOM 안). macOS 느낌. */\r\n:host { all: initial; }\r\n\r\n/* ── 색과 글꼴 ───────────────────────────────────────── */\r\n.shell {\r\n  --font: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", \"Pretendard Variable\", Pretendard, \"Noto Sans KR\", system-ui, sans-serif;\r\n  --mono: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace;\r\n  --accent: #007aff; --accent-soft: rgba(0, 122, 255, .14); --ring: rgba(0, 122, 255, .38);\r\n  --text: #1d1d1f; --text2: #6e6e73; --text3: #a1a1a6;\r\n  --win: rgba(246, 246, 248, .92); --win-solid: #f6f6f8;\r\n  --bar: rgba(236, 236, 240, .78); --side: rgba(232, 232, 237, .72); --stage: #e9e9ee;\r\n  --card: #fff; --field: #fff; --btn: #fff; --btn-hover: #f4f4f6;\r\n  --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .16);\r\n  --track: rgba(0, 0, 0, .065); --hover: rgba(0, 0, 0, .045);\r\n  --shadow: 0 0 0 .5px rgba(0, 0, 0, .22), 0 24px 70px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .12);\r\n  --ctl: 0 .5px 1.5px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .08);\r\n  --red: #ff3b30; --orange: #ff9500; --green: #28cd41; --yellow: #ffcc00; --purple: #af52de; --teal: #30b0c7; --pink: #ff2d55;\r\n  font: 13px/1.38 var(--font);\r\n  letter-spacing: -.003em;\r\n  color: var(--text);\r\n  -webkit-font-smoothing: antialiased;\r\n}\r\n.shell.dark {\r\n  --accent: #0a84ff; --accent-soft: rgba(10, 132, 255, .22); --ring: rgba(10, 132, 255, .5);\r\n  --text: #f5f5f7; --text2: #a1a1a6; --text3: #6e6e73;\r\n  --win: rgba(36, 36, 40, .9); --win-solid: #242428;\r\n  --bar: rgba(44, 44, 48, .82); --side: rgba(40, 40, 44, .7); --stage: #1b1b1e;\r\n  --card: rgba(255, 255, 255, .055); --field: rgba(255, 255, 255, .07); --btn: rgba(255, 255, 255, .12); --btn-hover: rgba(255, 255, 255, .17);\r\n  --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .16);\r\n  --track: rgba(255, 255, 255, .09); --hover: rgba(255, 255, 255, .06);\r\n  --shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 0 0 1px rgba(0, 0, 0, .6), 0 24px 70px rgba(0, 0, 0, .55);\r\n  --ctl: 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 1px rgba(0, 0, 0, .3);\r\n  --red: #ff453a; --orange: #ff9f0a; --green: #32d74b; --yellow: #ffd60a; --purple: #bf5af2; --teal: #40c8e0; --pink: #ff375f;\r\n}\r\n*, *::before, *::after { box-sizing: border-box; }\r\nbutton, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }\r\nsvg { display: block; }\r\n.hide { display: none !important; }\r\n.dim { color: var(--text2); }\r\n.small { font-size: 11px; }\r\n.fill { flex: 1; }\r\n.line { display: flex; align-items: center; gap: 8px; }\r\n.scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }\r\n.scroll::-webkit-scrollbar { width: 10px; height: 10px; }\r\n.scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--line-strong); background-clip: content-box; }\r\n@keyframes appear { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }\r\n@keyframes fade-in { from { opacity: 0; } }\r\n\r\n/* ── 창 ─────────────────────────────────────────────── */\r\n.stage-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }\r\n.scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(0, 0, 0, .18); animation: fade-in .18s ease; }\r\n.shell.dark .scrim { background: rgba(0, 0, 0, .35); }\r\n.window {\r\n  position: fixed; display: flex; flex-direction: column; min-width: 320px; min-height: 240px;\r\n  pointer-events: auto; overflow: hidden; border-radius: 12px;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);\r\n  animation: appear .22s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.window.is-zoomed { inset: 12px !important; width: auto !important; height: auto !important; }\r\n.window-body { flex: 1; min-height: 0; }\r\n\r\n.chrome {\r\n  flex: none; height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;\r\n  padding: 0 14px 0 16px; background: var(--bar); border-bottom: .5px solid var(--line-strong);\r\n  user-select: none; cursor: default; touch-action: none;\r\n}\r\n.chrome-l, .chrome-r { display: flex; align-items: center; gap: 8px; min-width: 0; }\r\n.chrome-r { justify-content: flex-end; }\r\n.chrome-r .dropdown { max-width: 170px; }\r\n.chrome-c { min-width: 0; text-align: center; }\r\n.chrome-c b, .chrome-c small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\r\n.chrome-c b { font-size: 13px; font-weight: 600; }\r\n.chrome-c small { margin-top: 1px; font-size: 11px; color: var(--text2); }\r\n.traffic { display: flex; gap: 8px; margin-right: 6px; }\r\n.traffic i { width: 12px; height: 12px; border-radius: 50%; border: .5px solid rgba(0, 0, 0, .18); cursor: pointer; }\r\n.traffic .t-close { background: #ff5f57; }\r\n.traffic .t-zoom { background: #28c840; }\r\n.traffic i:hover { filter: brightness(.92); }\r\n.traffic .t-off { background: var(--track); cursor: default; }\r\n\r\n/* ── 버튼 ─────────────────────────────────────────── */\r\n.button {\r\n  display: inline-flex; align-items: center; justify-content: center; gap: 5px;\r\n  height: 26px; padding: 0 10px; border: 0; border-radius: 6px;\r\n  background: var(--btn); box-shadow: var(--ctl);\r\n  font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer;\r\n}\r\na.button { color: inherit; text-decoration: none; }\r\n.button:hover { background: var(--btn-hover); }\r\n.button:active { filter: brightness(.94); }\r\n.button:disabled { opacity: .45; pointer-events: none; }\r\n.button svg { width: 14px; height: 14px; }\r\n.button.is-primary {\r\n  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));\r\n  box-shadow: 0 .5px 1px rgba(0, 0, 0, .25), inset 0 .5px 0 rgba(255, 255, 255, .25);\r\n}\r\n.button.is-primary:hover { background: var(--accent); }\r\n.button.is-danger { color: var(--red); }\r\n.button.is-ghost { background: transparent; box-shadow: none; }\r\n.button.is-ghost:hover { background: var(--hover); }\r\n.button.is-mini { height: 22px; padding: 0 7px; font-size: 11.5px; gap: 4px; }\r\n.button.is-mini svg { width: 12px; height: 12px; }\r\n.button.is-large { height: 28px; padding: 0 14px; border-radius: 7px; }\r\n.button.is-armed, .iconbutton.is-armed { width: auto; gap: 4px; padding: 0 8px; background: var(--red) !important; color: #fff !important; font-size: 12px; font-weight: 600; }\r\n.iconbutton.is-armed svg { width: 13px; height: 13px; }\r\n.iconbutton {\r\n  display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;\r\n  background: transparent; color: var(--text2); cursor: pointer;\r\n}\r\n.iconbutton:hover { background: var(--hover); color: var(--text); }\r\n.iconbutton svg { width: 16px; height: 16px; }\r\n.iconbutton.is-small { width: 22px; height: 22px; }\r\n.iconbutton.is-small svg { width: 13px; height: 13px; }\r\n.keys { margin-left: 2px; font-size: 11px; opacity: .75; }\r\n\r\n/* ── 입력 ─────────────────────────────────────────── */\r\n.input, .textarea, .dropdown {\r\n  width: 100%; min-height: 24px; padding: 4px 8px; border: 0; outline: 0; border-radius: 6px;\r\n  background: var(--field); box-shadow: var(--ctl); transition: box-shadow .12s;\r\n}\r\n.input:focus, .textarea:focus, .dropdown:focus { box-shadow: 0 0 0 .5px var(--accent), 0 0 0 3.5px var(--ring); }\r\n.input::placeholder, .textarea::placeholder { color: var(--text3); }\r\n.textarea { display: block; min-height: 54px; padding: 7px 10px; resize: vertical; font: 12.5px/1.5 var(--font); }\r\n.textarea.is-short { min-height: 38px; }\r\n.is-mono.textarea, .is-mono.input { font-family: var(--mono); font-size: 12px; }\r\n.input.is-num { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }\r\n.dropdown {\r\n  height: 26px; min-height: 0; padding-right: 26px; appearance: none; -webkit-appearance: none; cursor: pointer;\r\n  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.5 4 1.5l3 3M1 7.5l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");\r\n  background-repeat: no-repeat; background-position: right 8px center;\r\n}\r\n.shell.dark .dropdown option { background: #2c2c30; }\r\n\r\n.segmented { flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--track); }\r\n.segmented button {\r\n  height: 20px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent;\r\n  font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--text); cursor: pointer;\r\n}\r\n.segmented button.is-on { background: var(--btn); box-shadow: var(--ctl); }\r\n.shell.dark .segmented button.is-on { background: rgba(255, 255, 255, .2); }\r\n.segmented.is-small button { height: 18px; padding: 0 7px; font-size: 11px; }\r\n\r\n.toggle { position: relative; flex: none; width: 32px; height: 19px; }\r\n.toggle input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: pointer; }\r\n.toggle span { position: absolute; inset: 0; border-radius: 99px; background: var(--track); box-shadow: inset 0 0 0 .5px var(--line); transition: background .2s; }\r\n.toggle span::after {\r\n  content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;\r\n  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.3, .7, .4, 1.2);\r\n}\r\n.toggle input:checked + span { background: var(--accent); }\r\n.toggle input:checked + span::after { transform: translateX(13px); }\r\n\r\n.tag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; white-space: nowrap; background: var(--track); color: var(--text2); }\r\n.tag.is-blue { background: var(--accent-soft); color: var(--accent); }\r\n.tag.is-orange { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }\r\n\r\n/* ── 목록 카드 (시스템 설정처럼) ─────────────────────── */\r\n.caption { display: flex; align-items: center; gap: 6px; margin: 18px 4px 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.caption:first-child { margin-top: 0; }\r\n.caption .fill + * { font-weight: 500; }\r\n.card { border-radius: 10px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.card > .cell { position: relative; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 9px 12px; }\r\n.card > .cell + .cell::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--line); }\r\n.card > .block + .cell, .card > .cell + .block { border-top: .5px solid var(--line); }\r\n.card > .cell.is-foot { min-height: 34px; padding: 6px 12px; }\r\n.card > .cell.is-col { flex-direction: column; align-items: stretch; gap: 7px; padding: 10px 12px; }\r\n.card > .cell > .button, .card > .cell > .iconbutton { flex: none; }\r\n.cell-label { flex: 1; min-width: 0; }\r\n.cell-label b { display: block; font-weight: 500; }\r\n.cell-label small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--text2); }\r\n.aside { margin: 6px 4px 0; font-size: 11.5px; line-height: 1.45; color: var(--text2); }\r\n.aside code { padding: 0 4px; border-radius: 4px; background: var(--track); font: 11px var(--mono); }\r\n\r\n/* ── 스튜디오 ─────────────────────────────────────── */\r\n.studio { width: min(1180px, calc(100vw - 32px)); height: min(820px, calc(100vh - 32px)); }\r\n.studio .window-body { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(380px, 460px); }\r\n.stage { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.canvas { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden; }\r\n.canvas img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 .5px var(--line); cursor: zoom-in; }\r\n.empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 280px; text-align: center; color: var(--text3); }\r\n.empty-state svg { width: 44px; height: 44px; opacity: .6; }\r\n.empty-state b { font-size: 14px; font-weight: 600; color: var(--text2); }\r\n.busy {\r\n  position: absolute; inset: 0; display: grid; place-items: center;\r\n  background: color-mix(in srgb, var(--stage) 55%, transparent);\r\n  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);\r\n}\r\n.busy-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 220px; padding: 18px 22px; border-radius: 14px; background: var(--win); box-shadow: var(--shadow); }\r\n.spinner { position: relative; width: 22px; height: 22px; }\r\n.spinner i { position: absolute; left: 10px; top: 1px; width: 2.2px; height: 6px; border-radius: 2px; background: var(--text2); transform-origin: 1.1px 10px; animation: tick 1s linear infinite; }\r\n@keyframes tick { from { opacity: 1; } to { opacity: .15; } }\r\n.strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; overflow-x: auto; background: var(--bar); border-top: .5px solid var(--line); }\r\n.thumb { position: relative; flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; background: var(--track); box-shadow: 0 0 0 .5px var(--line); cursor: default; }\r\n.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }\r\n.thumb.is-on { box-shadow: 0 0 0 2px var(--accent); }\r\n.pin { position: absolute; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }\r\n.thumb .pin { right: 2px; bottom: 2px; width: 12px; height: 12px; }\r\n.thumb .pin svg { width: 8px; height: 8px; }\r\n.strip-tools { display: flex; gap: 2px; margin-left: auto; }\r\n\r\n.panel { display: flex; flex-direction: column; min-height: 0; background: var(--win); }\r\n.panel-scroll { flex: 1; padding: 14px 16px 24px; }\r\n.panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n.block { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 12px; }\r\n.block + .block { border-top: .5px solid var(--line); }\r\n.block-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 24px; }\r\n.block-name { font-size: 13px; font-weight: 600; }\r\n.swatch { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }\r\n.block-head .tokens { margin-left: auto; font-variant-numeric: tabular-nums; }\r\n.sublabel { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.sublabel .dim { font-weight: 400; }\r\n.subrow { display: flex; align-items: center; gap: 6px; min-height: 22px; margin-top: 2px; }\r\n.block.is-off > :not(.block-head) { display: none; }\r\n.block.is-off .block-name { color: var(--text3); }\r\n.layer-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text2); }\r\n.layer-hint svg { width: 11px; height: 11px; }\r\n\r\n.hints { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }\r\n.hints:empty { display: none; }\r\n.hint { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.hint svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--accent); }\r\n.hint.is-warn svg { color: var(--orange); }\r\n.hint.is-error svg { color: var(--red); }\r\n.hint code { font: 11px var(--mono); }\r\n\r\ndetails > summary { list-style: none; cursor: pointer; }\r\ndetails > summary::-webkit-details-marker { display: none; }\r\ndetails > summary svg { width: 10px; height: 10px; transition: transform .15s; }\r\ndetails[open] > summary svg { transform: rotate(90deg); }\r\ndetails.more { margin-top: 18px; }\r\ndetails.more > summary { margin: 0 4px 6px; }\r\ndetails.payload { margin-top: 14px; }\r\ndetails.payload > summary { display: flex; align-items: center; gap: 4px; padding: 5px 4px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\ndetails.payload pre {\r\n  max-height: 320px; overflow: auto; margin: 4px 0 0; padding: 10px 12px; border-radius: 8px;\r\n  white-space: pre-wrap; word-break: break-word; font: 11px/1.5 var(--mono);\r\n  background: var(--card); box-shadow: 0 0 0 .5px var(--line);\r\n}\r\ndetails.payload pre .key { color: var(--purple); }\r\n\r\n.gauge { display: flex; flex-direction: column; gap: 4px; }\r\n.gauge-bar { display: flex; height: 6px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.gauge-bar i { display: block; height: 100%; background: var(--c); }\r\n.gauge-bar i + i { box-shadow: -1px 0 0 var(--win-solid); }\r\n.gauge-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }\r\n.gauge-legend span { display: inline-flex; align-items: center; gap: 4px; }\r\n.gauge-legend span::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--c); }\r\n.gauge-legend .gauge-total { margin-left: auto; font-weight: 600; color: var(--text); }\r\n.gauge.is-over .gauge-total { color: var(--red); }\r\n.k-style { --c: var(--purple); } .k-scene { --c: var(--accent); }\r\n.k-0 { --c: var(--orange); } .k-1 { --c: var(--green); } .k-2 { --c: var(--pink); } .k-3 { --c: var(--teal); } .k-4 { --c: var(--yellow); } .k-5 { --c: #8e8e93; }\r\n\r\n/* ── 팝오버 ──────────────────────────────────────── */\r\n.popover {\r\n  position: fixed; z-index: 5; min-width: 200px; max-width: 320px; max-height: 60vh; overflow: auto; padding: 5px;\r\n  pointer-events: auto; border-radius: 9px; background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: fade-in .1s;\r\n}\r\n.popover > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; padding: 4px 10px; border: 0; border-radius: 5px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\r\n.popover > button small { display: block; font-size: 11px; color: var(--text2); }\r\n.popover > button:hover { background: var(--accent); color: #fff; }\r\n.popover > button:hover small { color: rgba(255, 255, 255, .8); }\r\n.popover hr { margin: 4px 8px; border: 0; border-top: .5px solid var(--line-strong); }\r\n.popover-head { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.popover-ask { min-width: 300px; }\r\n.popover-ask .line { padding: 4px 6px 6px; }\r\n.popover-ask .input { flex: 1; min-width: 0; }\r\n.popover-ask .button { flex: none; padding: 0 12px; }\r\n\r\n/* ── 설정 ─────────────────────────────────────────── */\r\n.settings { width: min(920px, calc(100vw - 32px)); height: min(680px, calc(100vh - 32px)); }\r\n.settings .window-body { display: grid; grid-template-columns: 200px 1fr; }\r\n.settings-side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: .5px solid var(--line-strong); }\r\n.settings-side .chrome { grid-template-columns: auto 1fr; background: transparent; border: 0; }\r\n.settings-nav { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 12px; }\r\n.settings-nav button { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; font-size: 13px; text-align: left; cursor: pointer; }\r\n.settings-nav button:hover { background: var(--hover); }\r\n.settings-nav button.is-on { background: var(--accent); color: #fff; }\r\n.nav-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: #fff; }\r\n.nav-icon svg { width: 12px; height: 12px; }\r\n.settings-main { display: flex; flex-direction: column; min-height: 0; }\r\n.settings-main .chrome { grid-template-columns: auto 1fr auto; }\r\n.settings-main .chrome-c { text-align: left; }\r\n.settings-main .chrome-c b { font-size: 15px; font-weight: 700; }\r\n.saved-pill { font-size: 11.5px; font-weight: 600; color: var(--green); opacity: 0; transition: opacity .2s; }\r\n.saved-pill.is-on { opacity: 1; }\r\n.settings-pane { flex: 1; padding: 10px 24px 28px; }\r\n.ok-text { color: var(--green); }\r\n.warn-text { color: var(--orange); }\r\n.bad-text { color: var(--red); }\r\n.toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }\r\n.toolbar .input { flex: 1; min-width: 140px; height: 28px; }\r\n.paste-box { margin-bottom: 12px; }\r\n.paste-box .textarea { min-height: 110px; }\r\n.people { display: flex; flex-direction: column; }\r\n.person-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; }\r\n.person-row + .person-row::before { content: ''; position: absolute; top: 0; left: 46px; right: 0; border-top: .5px solid var(--line); }\r\n.person-row:hover { background: var(--hover); }\r\n.person-row:first-child { border-radius: 10px 10px 0 0; }\r\n.person-row:last-child { border-radius: 0 0 10px 10px; }\r\n.person-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 6px; border: 0; background: transparent; text-align: left; cursor: pointer; }\r\n.person-acts { display: flex; align-items: center; gap: 4px; flex: none; }\r\n.person-acts .toggle { margin-left: 8px; }\r\n.person-row .who { flex: 1; min-width: 0; }\r\n.person-row .who b { display: flex; align-items: center; gap: 6px; font-weight: 500; }\r\n.person-row .who small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; color: var(--text2); }\r\n.avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }\r\n.chev { flex: none; width: 8px; height: 13px; color: var(--text3); }\r\n\r\n/* ── 알림 ─────────────────────────────────────────── */\r\n.notices { position: fixed; top: 14px; right: 14px; z-index: 10; display: flex; flex-direction: column; gap: 8px; width: min(356px, calc(100vw - 28px)); pointer-events: none; }\r\n.notice {\r\n  display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 16px; pointer-events: auto;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: slide-in .32s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.notice.is-leaving { animation: slide-out .2s ease forwards; }\r\n@keyframes slide-in { from { opacity: 0; transform: translateX(30px); } }\r\n@keyframes slide-out { to { opacity: 0; transform: translateX(30px); } }\r\n.notice-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #fff; background: linear-gradient(180deg, #2c9bff, #047cff); }\r\n.notice-icon svg { width: 18px; height: 18px; }\r\n.notice-icon.is-err { background: linear-gradient(135deg, #ff6a5c, #ff3b30); }\r\n.notice-icon.is-ok { background: linear-gradient(135deg, #5ee07a, #28c840); }\r\n.notice-text { flex: 1; min-width: 0; }\r\n.notice-text b { display: block; font-size: 13px; font-weight: 600; }\r\n.notice-text p { margin: 1px 0 0; font-size: 12.5px; color: var(--text2); word-break: break-word; }\r\n.notice-acts { display: flex; gap: 6px; margin-top: 8px; }\r\n.notice-progress { height: 3px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.notice-progress i { display: block; width: 40%; height: 100%; border-radius: 99px; background: var(--accent); animation: sweep 1.2s ease-in-out infinite; }\r\n@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }\r\n.notice-x { margin: -4px -4px 0 0; opacity: 0; transition: opacity .15s; }\r\n.notice:hover .notice-x { opacity: 1; }\r\n\r\n.fullview { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; background: rgba(0, 0, 0, .82); cursor: zoom-out; animation: fade-in .15s; }\r\n.fullview img { max-width: 94vw; max-height: 94vh; border-radius: 6px; }\r\n\r\n/* ── 갤러리 ─────────────────────────────────────── */\r\n.gallery { width: min(1100px, calc(100vw - 32px)); height: min(780px, calc(100vh - 32px)); }\r\n.gallery .window-body { display: flex; flex-direction: column; }\r\n.wall { flex: 1; min-height: 0; padding: 6px 18px 24px; }\r\n.wall-day { position: sticky; top: 0; z-index: 1; padding: 12px 2px 8px; font-size: 13px; font-weight: 700; background: linear-gradient(var(--win-solid) 70%, transparent); }\r\n.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }\r\n.tile { position: relative; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--track); cursor: default; }\r\n.tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }\r\n.tile:hover img { transform: scale(1.025); }\r\n.tile:focus-visible { outline: 3px solid var(--ring); }\r\n.tile .pin { right: 5px; bottom: 5px; width: 16px; height: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }\r\n.tile .pin svg { width: 9px; height: 9px; }\r\n.wall-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: var(--text3); }\r\n.wall-empty svg { width: 46px; height: 46px; opacity: .55; }\r\n.wall-empty b { font-size: 14px; color: var(--text2); }\r\n.look { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; }\r\n.look-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 16px 52px; overflow: hidden; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.look-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); cursor: zoom-in; }\r\n.look-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; background: var(--win); box-shadow: var(--ctl); }\r\n.look-nav.is-prev { left: 12px; }\r\n.look-nav.is-next { right: 12px; }\r\n.look-nav:disabled { opacity: .3; }\r\n.look-side { min-height: 0; padding: 12px 16px 20px; }\r\n.look-prompt { margin: 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n\r\n/* ── 오류 자세히 ─────────────────────────────────── */\r\n.errors { width: min(720px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px)); }\r\n.errors .window-body { display: flex; flex-direction: column; }\r\n.errors pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); }\r\n.errors .errors-text { flex: 1; min-height: 0; padding: 14px 16px; }\r\n.errors .errors-foot { padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n/* ── 좁은 화면: 꽉 채운 시트 ──────────────────────── */\r\n@media (max-width: 760px) {\r\n  .window { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; }\r\n  .chrome { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 10px; }\r\n  .chrome-c { text-align: left; }\r\n  .chrome-c small { display: none; }\r\n  .chrome-r .dropdown { max-width: 116px; }\r\n  .traffic { margin-right: 0; }\r\n  .studio .window-body { grid-template-columns: 1fr; grid-template-rows: minmax(220px, 42%) 1fr; }\r\n  .stage { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .panel-scroll { padding: 12px 12px 20px; }\r\n  .block-head .dim.small, .keys { display: none; }\r\n  .settings .window-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }\r\n  .settings-side { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .settings-side .chrome { display: none; }\r\n  .settings-nav { flex-direction: row; overflow-x: auto; padding: 8px; }\r\n  .settings-nav button { flex: none; }\r\n  .settings-pane { padding: 6px 14px 24px; }\r\n  .look { grid-template-columns: 1fr; grid-template-rows: 55% 1fr; }\r\n  .look-stage { padding: 10px 44px; border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .wall { padding: 4px 8px 16px; }\r\n  .wall-grid { grid-template-columns: repeat(3, 1fr); gap: 2px; }\r\n}\r\n";
 
@@ -1541,6 +1541,7 @@ const Prefs = (() => {
             characters: [],
             rooms: {},
             storyChars: {},
+            storyStyle: {},
             ui: { contextTurns: 4 },
             scene: { people: 'auto', camera: 'pov' },
             folder: { enabled: false, perRoom: true, download: false }
@@ -1571,6 +1572,7 @@ const Prefs = (() => {
         out.characters = list(s.characters).map(person);
         out.rooms = s.rooms && typeof s.rooms === 'object' ? s.rooms : {};
         out.storyChars = s.storyChars && typeof s.storyChars === 'object' ? s.storyChars : {};
+        out.storyStyle = s.storyStyle && typeof s.storyStyle === 'object' ? s.storyStyle : {};
         if (!Models.ALL[out.model]) out.model = Models.DEFAULT;
         return out;
     }
@@ -1623,6 +1625,17 @@ const Prefs = (() => {
     function room(s, roomId) {
         if (!s.rooms[roomId]) s.rooms[roomId] = {};
         return s.rooms[roomId];
+    }
+
+    /** 현재 스토리(지정된 프리셋이 있으면 그것, 없으면 기본 스타일)의 스타일 */
+    function styleFor(storyId = '', s = get()) {
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        const pid = sid ? s.storyStyle?.[sid] : '';
+        if (pid) {
+            const ps = s.presets.find(x => x.id === pid);
+            if (ps) return { pos: ps.pos || '', neg: ps.neg ?? s.style.neg ?? '' };
+        }
+        return { pos: s.style.pos || '', neg: s.style.neg || '' };
     }
 
     /** 방(및 같은 스토리 기본 캐스트)의 인물 켜기/끄기 */
@@ -1752,6 +1765,9 @@ const Prefs = (() => {
                 for (const [sid, arr] of Object.entries(incoming.storyChars || {})) {
                     if (Array.isArray(arr)) draft.storyChars[sid] = [...new Set(arr.map(id => idMap.get(id) || id))];
                 }
+                for (const [sid, pid] of Object.entries(incoming.storyStyle || {})) {
+                    if (typeof pid === 'string' && pid) draft.storyStyle[sid] = pid;
+                }
             });
         }
         if (data.keys && typeof data.keys === 'object') {
@@ -1766,7 +1782,7 @@ const Prefs = (() => {
         return counts;
     }
 
-    return { get, edit, keys, setKey, backup, restore, subscribe, notify, activeCharIds, cast, room, setRoomChar, importChars, newId };
+    return { get, edit, keys, setKey, backup, restore, subscribe, notify, activeCharIds, cast, room, styleFor, setRoomChar, importChars, newId };
 })();
 
 
@@ -2782,14 +2798,15 @@ const Engine = (() => {
         const s = Prefs.get();
         const input = inputFor(markdown, opts);
         if (!input.paragraphs.length) throw new Error('이 답변에서 문단을 찾지 못했어.');
+        const style = Prefs.styleFor('', s);
         if (s.analyzer.provider === 'none') {
             // 분석 AI 없이: 등록 인물만 넣은 빈 장면. 장면 태그는 스튜디오에서 직접 쓴다.
             const who = input.focus ? [input.focus] : input.characters;
             const plan = { insertAfterParagraph: input.paragraphs.length - 1, characters: who.map(c => ({ id: c.id, name: c.name })) };
-            return Plan.applyCamera(limit(Plan.toState(plan, input.characters, s.style), input.people || 1, input.focus), input.camera);
+            return Plan.applyCamera(limit(Plan.toState(plan, input.characters, style), input.people || 1, input.focus), input.camera);
         }
         const plan = await Analyst.run(input, { prefs: s, keys: Prefs.keys(), signal });
-        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, s.style, s.characters)), input.people, input.focus), input.camera);
+        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, style, s.characters)), input.people, input.focus), input.camera);
         state.paragraph = Number.isInteger(opts.fixedParagraph) ? opts.fixedParagraph : Math.min(state.paragraph, input.paragraphs.length - 1);
         return state;
     }
@@ -2947,7 +2964,9 @@ const Engine = (() => {
         const controller = begin(messageKey);
         Inline.busy(messageKey, true);
         try {
-            await generate({ roomId, messageKey, markdown: Site.byKey(messageKey), state: shown.state, model: shown.model, gen: { ...shown.gen, seed: '' }, signal: controller.signal });
+            const freshState = { ...copy(shown.state), style: Prefs.styleFor() };
+            const gp = genPrefs();
+            await generate({ roomId, messageKey, markdown: Site.byKey(messageKey), state: freshState, model: gp.model, gen: { ...shown.gen, seed: '' }, signal: controller.signal });
         } catch (err) {
             report(err, '리롤 실패');
         } finally {
@@ -3309,6 +3328,7 @@ const Studio = (() => {
         } else if (shots.length) {
             const shown = shots[me.rec.index];
             me.state = Engine.copy(shown.state);
+            me.state.style = Prefs.styleFor();
             me.gen.size = shown.gen?.size || me.gen.size;
             draw();
         } else {
@@ -3333,7 +3353,7 @@ const Studio = (() => {
         } catch (err) {
             if (s !== me) return;
             if (err?.name !== 'AbortError') { me.error = err.message; Engine.report(err, '장면 분석 실패'); }
-            if (!me.state) me.state = Plan.toState({ insertAfterParagraph: 0 }, Prefs.cast(me.roomId), Prefs.get().style);
+            if (!me.state) me.state = Plan.toState({ insertAfterParagraph: 0 }, Prefs.cast(me.roomId), Prefs.styleFor());
         } finally {
             if (s === me) { Object.assign(me, { phase: 'idle', controller: null }); draw(); }
         }
@@ -3698,7 +3718,11 @@ const Studio = (() => {
         'reanalyze-fresh': () => analyze(),
         'save-style': () => {
             const { pos, neg } = s.state.style;
-            Prefs.edit(d => { d.style = { pos, neg }; });
+            const sid = Site.storyPeek().id;
+            Prefs.edit(d => {
+                d.style = { pos, neg };
+                if (sid && d.storyStyle?.[sid]) delete d.storyStyle[sid];
+            });
             s.styleEdited = false;
             Kit.toast({ title: '기본 스타일로 저장했어', kind: 'ok', body: '앞으로 모든 장면의 베이스 맨 앞에 들어가.' });
         },
@@ -3718,7 +3742,7 @@ const Studio = (() => {
                     return;
                 }
                 if (value === 'default') {
-                    s.state.style = { ...Prefs.get().style };
+                    s.state.style = Prefs.styleFor();
                     s.styleEdited = false;
                 } else {
                     s.state.style = { pos: value.pos, neg: value.neg ?? s.state.style.neg };
@@ -3843,15 +3867,21 @@ const Studio = (() => {
     function prefsChanged() {
         if (!s || busy()) return;
         const p = Prefs.get();
+        const curStyle = Prefs.styleFor('', p);
         let changed = false;
         if (p.model !== s.model) { s.model = p.model; changed = true; }
-        if (s.state && !s.styleEdited && (p.style.pos !== s.state.style.pos || p.style.neg !== s.state.style.neg)) { s.state.style = { ...p.style }; changed = true; }
+        const focused = s.win.el.getRootNode().activeElement;
+        const editingStyle = focused && s.win.el.contains(focused) && focused.dataset?.bind?.startsWith('style.');
+        if (s.state && !editingStyle && (curStyle.pos !== s.state.style.pos || curStyle.neg !== s.state.style.neg)) {
+            s.state.style = { ...curStyle };
+            s.styleEdited = false;
+            changed = true;
+        }
         if (p.gen.useCoords !== s.gen.useCoords) { s.gen.useCoords = p.gen.useCoords; changed = true; }
         for (const k of ['steps', 'scaleV5', 'scaleV45', 'rescaleV5', 'rescaleV45', 'sampler', 'noise', 'qualityV45', 'qualityV5', 'ucPreset']) s.gen[k] = p.gen[k];
         if (!changed) return;
         const select = s.win.el.querySelector('[data-model]');
         if (select) select.value = s.model;
-        const focused = s.win.el.getRootNode().activeElement;
         if (focused && s.win.el.contains(focused)) update(); else draw();   // 입력 중이면 통째로 다시 그리지 않는다
     }
 
@@ -4250,18 +4280,30 @@ const Settings = (() => {
     // ── 스타일 ─────────────────────────────────────────
     function stylePane() {
         const p = Prefs.get();
+        const peek = Site.storyPeek();
+        const storyPresetId = peek.id ? (p.storyStyle?.[peek.id] || '') : '';
+        const storyChoices = [['', '기본 스타일 사용'], ...p.presets.map(x => [x.id, x.name])];
+        const storyRow = peek.id && p.presets.length
+            ? `<div class="caption">이 스토리 스타일 · ${esc(peek.name || '현재 스토리')}</div>
+               <div class="card">${row('사용할 스타일', '이 스토리에서만 이 프리셋을 써. 다른 스토리에는 영향 없어.', `<select class="dropdown" data-story-style style="width:auto">${Kit.options(storyChoices, storyPresetId)}</select>`)}</div>`
+            : '';
         const presets = p.presets.length
-            ? p.presets.map(x => `<div class="cell"><span class="cell-label"><b>${esc(x.name)}</b><small class="is-mono">${esc(x.pos.slice(0, 90) || '(포지티브 없음)')}</small></span>
+            ? p.presets.map(x => `<div class="cell"><span class="cell-label"><b>${esc(x.name)}${storyPresetId === x.id ? ' <span class="tag is-blue">이 스토리</span>' : ''}</b><small class="is-mono">${esc(x.pos.slice(0, 90) || '(포지티브 없음)')}</small></span>
                 <button class="button" data-do="preset-apply" data-id="${esc(x.id)}">적용</button>
+                <button class="button is-ghost is-mini" data-do="preset-overwrite" data-id="${esc(x.id)}" title="지금 기본 스타일 내용으로 이 프리셋 덮어쓰기">덮어쓰기</button>
                 <button class="iconbutton is-small" data-do="preset-del" data-id="${esc(x.id)}" title="삭제">${icon.bin}</button></div>`).join('')
             : '<div class="cell"><span class="cell-label dim">저장된 프리셋이 없어. 작가 조합을 바꿔 가며 쓸 때 편해.</span></div>';
         return `
-          <p class="aside" style="margin:0 4px 14px">여기 쓴 태그는 <b>모든 장면의 베이스 프롬프트 맨 앞</b>에 들어가. 작가·화풍·퀄리티 태그는 여기에만 넣어줘. 캐릭터 외형 칸에 넣어도 생성할 때 자동으로 이쪽으로 올라와.</p>
-          <div class="caption">기본 스타일</div>
+          ${storyRow}
+          <div class="caption"><span>기본 스타일</span><span class="fill"></span>
+            <button class="button is-ghost is-mini" data-do="style-copy">${icon.copy}복사</button>
+            <button class="button is-ghost is-mini is-danger" data-do="style-clear">비우기</button>
+          </div>
           <div class="card">
             <div class="cell is-col"><span>포지티브 · 작가 · 화풍 · 퀄리티</span><textarea class="textarea is-mono" data-k="style.pos" spellcheck="false" placeholder="artist:이름, 0.8::artist:다른작가::, painterly, …">${v(p.style.pos)}</textarea></div>
             <div class="cell is-col"><span>네거티브</span><textarea class="textarea is-mono is-short" data-k="style.neg" spellcheck="false" placeholder="lowres, bad anatomy, …">${v(p.style.neg)}</textarea></div>
           </div>
+          <p class="aside">여기서 바꾸면 열려 있는 스튜디오와 다음 리롤·생성에 바로 적용돼.</p>
           <div class="caption"><span>프리셋</span><span class="fill"></span><button class="button" data-do="preset-new">${icon.add}지금 스타일로 추가</button></div>
           <div class="card">${presets}</div>`;
     }
@@ -4677,21 +4719,57 @@ const Settings = (() => {
             case 'open-gallery': Gallery.open(); break;
             case 'test-nai': testNai(); break;
             case 'test-llm': testLlm(); break;
+            case 'style-copy': {
+                flushPending();
+                const st = Prefs.get().style;
+                await copyText(st.pos || '', '기본 스타일 복사했어');
+                break;
+            }
+            case 'style-clear':
+                if (!Kit.confirmTap(btn, '정말 비우기')) return;
+                flushPending();
+                Prefs.edit(d => { d.style = { pos: '', neg: '' }; });
+                draw();
+                flashSaved();
+                break;
             case 'preset-new': {
+                flushPending();
                 const name_ = await Kit.ask(btn, { title: '새 스타일 프리셋', placeholder: '이름 · 예: 수채화 kawacy' });
                 if (!name_) return;
                 Prefs.edit(d => { d.presets.push({ id: Prefs.newId('ps'), name: name_.trim().slice(0, 40), pos: d.style.pos, neg: d.style.neg }); });
                 draw();
+                flashSaved();
                 break;
             }
-            case 'preset-apply':
-                Prefs.edit(d => { const x = d.presets.find(p => p.id === btn.dataset.id); if (x) d.style = { pos: x.pos, neg: x.neg ?? d.style.neg }; });
+            case 'preset-apply': {
+                flushPending();
+                const sid = Site.storyPeek().id;
+                Prefs.edit(d => {
+                    const x = d.presets.find(p => p.id === btn.dataset.id);
+                    if (x) {
+                        d.style = { pos: x.pos, neg: x.neg ?? d.style.neg };
+                        if (sid && d.storyStyle?.[sid]) delete d.storyStyle[sid];
+                    }
+                });
                 draw();
-                Kit.toast({ title: '스타일을 바꿨어', kind: 'ok' });
+                flashSaved();
+                Kit.toast({ title: '스타일을 바꿨어', kind: 'ok', body: '열린 스튜디오와 다음 리롤·생성에 바로 적용돼.' });
+                break;
+            }
+            case 'preset-overwrite':
+                flushPending();
+                Prefs.edit(d => { const x = d.presets.find(p => p.id === btn.dataset.id); if (x) { x.pos = d.style.pos; x.neg = d.style.neg; } });
+                draw();
+                flashSaved();
+                Kit.toast({ title: '프리셋을 지금 스타일로 덮어썼어', kind: 'ok' });
                 break;
             case 'preset-del':
-                Prefs.edit(d => { d.presets = d.presets.filter(x => x.id !== btn.dataset.id); });
+                Prefs.edit(d => {
+                    d.presets = d.presets.filter(x => x.id !== btn.dataset.id);
+                    for (const sid of Object.keys(d.storyStyle || {})) if (d.storyStyle[sid] === btn.dataset.id) delete d.storyStyle[sid];
+                });
                 draw();
+                flashSaved();
                 break;
             case 'person-new': {
                 const id = Prefs.newId('ch');
@@ -4851,6 +4929,14 @@ const Settings = (() => {
                 draw();
                 const again = win?.el.querySelector('[data-char-search]');
                 if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+            } else if ('storyStyle' in d) {
+                const sid = Site.storyPeek().id;
+                if (sid) {
+                    Prefs.edit(p => { if (t.value) p.storyStyle[sid] = t.value; else delete p.storyStyle[sid]; });
+                    draw();
+                    flashSaved();
+                    Kit.toast({ title: t.value ? '이 스토리 스타일을 바꿨어' : '기본 스타일을 쓰도록 바꿨어', kind: 'ok' });
+                }
             } else if (d.secret) {
                 scheduleSave(`secret:${d.secret}`, () => saveKey(d.secret, t.value), 350);
             } else if (d.c) {
@@ -4912,6 +4998,14 @@ const Settings = (() => {
                     Kit.toast({ title: '설정을 불러왔어', kind: 'ok', body: parts.length ? parts.join(' · ') : '기본 설정을 적용했어.' });
                 } catch (e) {
                     Kit.toast({ title: '백업을 불러오지 못했어', kind: 'bad', body: String(e?.message || e) });
+                }
+            } else if ('storyStyle' in d) {
+                const sid = Site.storyPeek().id;
+                if (sid) {
+                    Prefs.edit(p => { if (t.value) p.storyStyle[sid] = t.value; else delete p.storyStyle[sid]; });
+                    draw();
+                    flashSaved();
+                    Kit.toast({ title: t.value ? '이 스토리 스타일을 바꿨어' : '기본 스타일을 쓰도록 바꿨어', kind: 'ok' });
                 }
             } else if (d.secret) {
                 cancelPending(`secret:${d.secret}`);

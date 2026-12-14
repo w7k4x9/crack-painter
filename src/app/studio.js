@@ -57,6 +57,7 @@ const Studio = (() => {
         } else if (shots.length) {
             const shown = shots[me.rec.index];
             me.state = Engine.copy(shown.state);
+            me.state.style = Prefs.styleFor();
             me.gen.size = shown.gen?.size || me.gen.size;
             draw();
         } else {
@@ -81,7 +82,7 @@ const Studio = (() => {
         } catch (err) {
             if (s !== me) return;
             if (err?.name !== 'AbortError') { me.error = err.message; Engine.report(err, '장면 분석 실패'); }
-            if (!me.state) me.state = Plan.toState({ insertAfterParagraph: 0 }, Prefs.cast(me.roomId), Prefs.get().style);
+            if (!me.state) me.state = Plan.toState({ insertAfterParagraph: 0 }, Prefs.cast(me.roomId), Prefs.styleFor());
         } finally {
             if (s === me) { Object.assign(me, { phase: 'idle', controller: null }); draw(); }
         }
@@ -446,7 +447,11 @@ const Studio = (() => {
         'reanalyze-fresh': () => analyze(),
         'save-style': () => {
             const { pos, neg } = s.state.style;
-            Prefs.edit(d => { d.style = { pos, neg }; });
+            const sid = Site.storyPeek().id;
+            Prefs.edit(d => {
+                d.style = { pos, neg };
+                if (sid && d.storyStyle?.[sid]) delete d.storyStyle[sid];
+            });
             s.styleEdited = false;
             Kit.toast({ title: '기본 스타일로 저장했어', kind: 'ok', body: '앞으로 모든 장면의 베이스 맨 앞에 들어가.' });
         },
@@ -466,7 +471,7 @@ const Studio = (() => {
                     return;
                 }
                 if (value === 'default') {
-                    s.state.style = { ...Prefs.get().style };
+                    s.state.style = Prefs.styleFor();
                     s.styleEdited = false;
                 } else {
                     s.state.style = { pos: value.pos, neg: value.neg ?? s.state.style.neg };
@@ -591,15 +596,21 @@ const Studio = (() => {
     function prefsChanged() {
         if (!s || busy()) return;
         const p = Prefs.get();
+        const curStyle = Prefs.styleFor('', p);
         let changed = false;
         if (p.model !== s.model) { s.model = p.model; changed = true; }
-        if (s.state && !s.styleEdited && (p.style.pos !== s.state.style.pos || p.style.neg !== s.state.style.neg)) { s.state.style = { ...p.style }; changed = true; }
+        const focused = s.win.el.getRootNode().activeElement;
+        const editingStyle = focused && s.win.el.contains(focused) && focused.dataset?.bind?.startsWith('style.');
+        if (s.state && !editingStyle && (curStyle.pos !== s.state.style.pos || curStyle.neg !== s.state.style.neg)) {
+            s.state.style = { ...curStyle };
+            s.styleEdited = false;
+            changed = true;
+        }
         if (p.gen.useCoords !== s.gen.useCoords) { s.gen.useCoords = p.gen.useCoords; changed = true; }
         for (const k of ['steps', 'scaleV5', 'scaleV45', 'rescaleV5', 'rescaleV45', 'sampler', 'noise', 'qualityV45', 'qualityV5', 'ucPreset']) s.gen[k] = p.gen[k];
         if (!changed) return;
         const select = s.win.el.querySelector('[data-model]');
         if (select) select.value = s.model;
-        const focused = s.win.el.getRootNode().activeElement;
         if (focused && s.win.el.contains(focused)) update(); else draw();   // 입력 중이면 통째로 다시 그리지 않는다
     }
 

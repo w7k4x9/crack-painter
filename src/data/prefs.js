@@ -46,6 +46,7 @@ const Prefs = (() => {
             characters: [],
             rooms: {},
             storyChars: {},
+            storyStyle: {},
             ui: { contextTurns: 4 },
             scene: { people: 'auto', camera: 'pov' },
             folder: { enabled: false, perRoom: true, download: false }
@@ -76,6 +77,7 @@ const Prefs = (() => {
         out.characters = list(s.characters).map(person);
         out.rooms = s.rooms && typeof s.rooms === 'object' ? s.rooms : {};
         out.storyChars = s.storyChars && typeof s.storyChars === 'object' ? s.storyChars : {};
+        out.storyStyle = s.storyStyle && typeof s.storyStyle === 'object' ? s.storyStyle : {};
         if (!Models.ALL[out.model]) out.model = Models.DEFAULT;
         return out;
     }
@@ -128,6 +130,17 @@ const Prefs = (() => {
     function room(s, roomId) {
         if (!s.rooms[roomId]) s.rooms[roomId] = {};
         return s.rooms[roomId];
+    }
+
+    /** 현재 스토리(지정된 프리셋이 있으면 그것, 없으면 기본 스타일)의 스타일 */
+    function styleFor(storyId = '', s = get()) {
+        const sid = storyId || (typeof Site !== 'undefined' ? Site.storyPeek().id : '');
+        const pid = sid ? s.storyStyle?.[sid] : '';
+        if (pid) {
+            const ps = s.presets.find(x => x.id === pid);
+            if (ps) return { pos: ps.pos || '', neg: ps.neg ?? s.style.neg ?? '' };
+        }
+        return { pos: s.style.pos || '', neg: s.style.neg || '' };
     }
 
     /** 방(및 같은 스토리 기본 캐스트)의 인물 켜기/끄기 */
@@ -257,6 +270,9 @@ const Prefs = (() => {
                 for (const [sid, arr] of Object.entries(incoming.storyChars || {})) {
                     if (Array.isArray(arr)) draft.storyChars[sid] = [...new Set(arr.map(id => idMap.get(id) || id))];
                 }
+                for (const [sid, pid] of Object.entries(incoming.storyStyle || {})) {
+                    if (typeof pid === 'string' && pid) draft.storyStyle[sid] = pid;
+                }
             });
         }
         if (data.keys && typeof data.keys === 'object') {
@@ -271,5 +287,5 @@ const Prefs = (() => {
         return counts;
     }
 
-    return { get, edit, keys, setKey, backup, restore, subscribe, notify, activeCharIds, cast, room, setRoomChar, importChars, newId };
+    return { get, edit, keys, setKey, backup, restore, subscribe, notify, activeCharIds, cast, room, styleFor, setRoomChar, importChars, newId };
 })();

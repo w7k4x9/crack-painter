@@ -115,14 +115,15 @@ const Engine = (() => {
         const s = Prefs.get();
         const input = inputFor(markdown, opts);
         if (!input.paragraphs.length) throw new Error('이 답변에서 문단을 찾지 못했어.');
+        const style = Prefs.styleFor('', s);
         if (s.analyzer.provider === 'none') {
             // 분석 AI 없이: 등록 인물만 넣은 빈 장면. 장면 태그는 스튜디오에서 직접 쓴다.
             const who = input.focus ? [input.focus] : input.characters;
             const plan = { insertAfterParagraph: input.paragraphs.length - 1, characters: who.map(c => ({ id: c.id, name: c.name })) };
-            return Plan.applyCamera(limit(Plan.toState(plan, input.characters, s.style), input.people || 1, input.focus), input.camera);
+            return Plan.applyCamera(limit(Plan.toState(plan, input.characters, style), input.people || 1, input.focus), input.camera);
         }
         const plan = await Analyst.run(input, { prefs: s, keys: Prefs.keys(), signal });
-        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, s.style, s.characters)), input.people, input.focus), input.camera);
+        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, style, s.characters)), input.people, input.focus), input.camera);
         state.paragraph = Number.isInteger(opts.fixedParagraph) ? opts.fixedParagraph : Math.min(state.paragraph, input.paragraphs.length - 1);
         return state;
     }
@@ -280,7 +281,9 @@ const Engine = (() => {
         const controller = begin(messageKey);
         Inline.busy(messageKey, true);
         try {
-            await generate({ roomId, messageKey, markdown: Site.byKey(messageKey), state: shown.state, model: shown.model, gen: { ...shown.gen, seed: '' }, signal: controller.signal });
+            const freshState = { ...copy(shown.state), style: Prefs.styleFor() };
+            const gp = genPrefs();
+            await generate({ roomId, messageKey, markdown: Site.byKey(messageKey), state: freshState, model: gp.model, gen: { ...shown.gen, seed: '' }, signal: controller.signal });
         } catch (err) {
             report(err, '리롤 실패');
         } finally {

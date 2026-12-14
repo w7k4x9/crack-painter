@@ -191,18 +191,30 @@ const Settings = (() => {
     // ── 스타일 ─────────────────────────────────────────
     function stylePane() {
         const p = Prefs.get();
+        const peek = Site.storyPeek();
+        const storyPresetId = peek.id ? (p.storyStyle?.[peek.id] || '') : '';
+        const storyChoices = [['', '기본 스타일 사용'], ...p.presets.map(x => [x.id, x.name])];
+        const storyRow = peek.id && p.presets.length
+            ? `<div class="caption">이 스토리 스타일 · ${esc(peek.name || '현재 스토리')}</div>
+               <div class="card">${row('사용할 스타일', '이 스토리에서만 이 프리셋을 써. 다른 스토리에는 영향 없어.', `<select class="dropdown" data-story-style style="width:auto">${Kit.options(storyChoices, storyPresetId)}</select>`)}</div>`
+            : '';
         const presets = p.presets.length
-            ? p.presets.map(x => `<div class="cell"><span class="cell-label"><b>${esc(x.name)}</b><small class="is-mono">${esc(x.pos.slice(0, 90) || '(포지티브 없음)')}</small></span>
+            ? p.presets.map(x => `<div class="cell"><span class="cell-label"><b>${esc(x.name)}${storyPresetId === x.id ? ' <span class="tag is-blue">이 스토리</span>' : ''}</b><small class="is-mono">${esc(x.pos.slice(0, 90) || '(포지티브 없음)')}</small></span>
                 <button class="button" data-do="preset-apply" data-id="${esc(x.id)}">적용</button>
+                <button class="button is-ghost is-mini" data-do="preset-overwrite" data-id="${esc(x.id)}" title="지금 기본 스타일 내용으로 이 프리셋 덮어쓰기">덮어쓰기</button>
                 <button class="iconbutton is-small" data-do="preset-del" data-id="${esc(x.id)}" title="삭제">${icon.bin}</button></div>`).join('')
             : '<div class="cell"><span class="cell-label dim">저장된 프리셋이 없어. 작가 조합을 바꿔 가며 쓸 때 편해.</span></div>';
         return `
-          <p class="aside" style="margin:0 4px 14px">여기 쓴 태그는 <b>모든 장면의 베이스 프롬프트 맨 앞</b>에 들어가. 작가·화풍·퀄리티 태그는 여기에만 넣어줘. 캐릭터 외형 칸에 넣어도 생성할 때 자동으로 이쪽으로 올라와.</p>
-          <div class="caption">기본 스타일</div>
+          ${storyRow}
+          <div class="caption"><span>기본 스타일</span><span class="fill"></span>
+            <button class="button is-ghost is-mini" data-do="style-copy">${icon.copy}복사</button>
+            <button class="button is-ghost is-mini is-danger" data-do="style-clear">비우기</button>
+          </div>
           <div class="card">
             <div class="cell is-col"><span>포지티브 · 작가 · 화풍 · 퀄리티</span><textarea class="textarea is-mono" data-k="style.pos" spellcheck="false" placeholder="artist:이름, 0.8::artist:다른작가::, painterly, …">${v(p.style.pos)}</textarea></div>
             <div class="cell is-col"><span>네거티브</span><textarea class="textarea is-mono is-short" data-k="style.neg" spellcheck="false" placeholder="lowres, bad anatomy, …">${v(p.style.neg)}</textarea></div>
           </div>
+          <p class="aside">여기서 바꾸면 열려 있는 스튜디오와 다음 리롤·생성에 바로 적용돼.</p>
           <div class="caption"><span>프리셋</span><span class="fill"></span><button class="button" data-do="preset-new">${icon.add}지금 스타일로 추가</button></div>
           <div class="card">${presets}</div>`;
     }
@@ -618,21 +630,57 @@ const Settings = (() => {
             case 'open-gallery': Gallery.open(); break;
             case 'test-nai': testNai(); break;
             case 'test-llm': testLlm(); break;
+            case 'style-copy': {
+                flushPending();
+                const st = Prefs.get().style;
+                await copyText(st.pos || '', '기본 스타일 복사했어');
+                break;
+            }
+            case 'style-clear':
+                if (!Kit.confirmTap(btn, '정말 비우기')) return;
+                flushPending();
+                Prefs.edit(d => { d.style = { pos: '', neg: '' }; });
+                draw();
+                flashSaved();
+                break;
             case 'preset-new': {
+                flushPending();
                 const name_ = await Kit.ask(btn, { title: '새 스타일 프리셋', placeholder: '이름 · 예: 수채화 kawacy' });
                 if (!name_) return;
                 Prefs.edit(d => { d.presets.push({ id: Prefs.newId('ps'), name: name_.trim().slice(0, 40), pos: d.style.pos, neg: d.style.neg }); });
                 draw();
+                flashSaved();
                 break;
             }
-            case 'preset-apply':
-                Prefs.edit(d => { const x = d.presets.find(p => p.id === btn.dataset.id); if (x) d.style = { pos: x.pos, neg: x.neg ?? d.style.neg }; });
+            case 'preset-apply': {
+                flushPending();
+                const sid = Site.storyPeek().id;
+                Prefs.edit(d => {
+                    const x = d.presets.find(p => p.id === btn.dataset.id);
+                    if (x) {
+                        d.style = { pos: x.pos, neg: x.neg ?? d.style.neg };
+                        if (sid && d.storyStyle?.[sid]) delete d.storyStyle[sid];
+                    }
+                });
                 draw();
-                Kit.toast({ title: '스타일을 바꿨어', kind: 'ok' });
+                flashSaved();
+                Kit.toast({ title: '스타일을 바꿨어', kind: 'ok', body: '열린 스튜디오와 다음 리롤·생성에 바로 적용돼.' });
+                break;
+            }
+            case 'preset-overwrite':
+                flushPending();
+                Prefs.edit(d => { const x = d.presets.find(p => p.id === btn.dataset.id); if (x) { x.pos = d.style.pos; x.neg = d.style.neg; } });
+                draw();
+                flashSaved();
+                Kit.toast({ title: '프리셋을 지금 스타일로 덮어썼어', kind: 'ok' });
                 break;
             case 'preset-del':
-                Prefs.edit(d => { d.presets = d.presets.filter(x => x.id !== btn.dataset.id); });
+                Prefs.edit(d => {
+                    d.presets = d.presets.filter(x => x.id !== btn.dataset.id);
+                    for (const sid of Object.keys(d.storyStyle || {})) if (d.storyStyle[sid] === btn.dataset.id) delete d.storyStyle[sid];
+                });
                 draw();
+                flashSaved();
                 break;
             case 'person-new': {
                 const id = Prefs.newId('ch');
@@ -792,6 +840,14 @@ const Settings = (() => {
                 draw();
                 const again = win?.el.querySelector('[data-char-search]');
                 if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+            } else if ('storyStyle' in d) {
+                const sid = Site.storyPeek().id;
+                if (sid) {
+                    Prefs.edit(p => { if (t.value) p.storyStyle[sid] = t.value; else delete p.storyStyle[sid]; });
+                    draw();
+                    flashSaved();
+                    Kit.toast({ title: t.value ? '이 스토리 스타일을 바꿨어' : '기본 스타일을 쓰도록 바꿨어', kind: 'ok' });
+                }
             } else if (d.secret) {
                 scheduleSave(`secret:${d.secret}`, () => saveKey(d.secret, t.value), 350);
             } else if (d.c) {
@@ -853,6 +909,14 @@ const Settings = (() => {
                     Kit.toast({ title: '설정을 불러왔어', kind: 'ok', body: parts.length ? parts.join(' · ') : '기본 설정을 적용했어.' });
                 } catch (e) {
                     Kit.toast({ title: '백업을 불러오지 못했어', kind: 'bad', body: String(e?.message || e) });
+                }
+            } else if ('storyStyle' in d) {
+                const sid = Site.storyPeek().id;
+                if (sid) {
+                    Prefs.edit(p => { if (t.value) p.storyStyle[sid] = t.value; else delete p.storyStyle[sid]; });
+                    draw();
+                    flashSaved();
+                    Kit.toast({ title: t.value ? '이 스토리 스타일을 바꿨어' : '기본 스타일을 쓰도록 바꿨어', kind: 'ok' });
                 }
             } else if (d.secret) {
                 cancelPending(`secret:${d.secret}`);
