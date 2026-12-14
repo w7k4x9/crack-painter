@@ -415,3 +415,26 @@ test('카메라 3인칭(유저 미참여) 모드: 4::bust shot, close-up, candid
     assert.equal(st.scene.tags, '4::bust shot, close-up, candid shot::, indoors, warm lighting');
     assert.equal(st.chars[0].action, 'smiling, arms crossed');
 });
+
+test('기본 의상 전달 및 변경(부분 매칭 제거·전면 교체·알몸/상의탈의 충돌 방지)', () => {
+    const { Analyst } = loadPrefsAndAnalyst();
+    const longLook = '1.7::mature male::, '.repeat(14) + 'silver hair, yellow eyes';
+    const gray = { id: 'ch_g', name: '그레이슨', aliases: [], look: longLook, outfit: '1.3::cream knit polo shirt::, open collar, navy sweater tied around shoulders', uc: '' };
+    // 외형이 200자를 넘어도 기본 의상이 잘리지 않고 별도로 전달된다
+    const prompt = Analyst.user({ characters: [gray], note: '', context: '', paragraphs: [{ index: 0, text: '스웨터를 벗었다' }], people: 'auto', camera: 'observer' });
+    assert.match(prompt, /기본 의상=1\.3::cream knit polo shirt::/);
+
+    // modify: 단어 일부("sweater")만 remove로 와도 해당 기본 의상 태그가 제거된다
+    const mod = Plan.dress(gray, { mode: 'modify', remove: 'sweater', add: 'rolled up sleeves' });
+    assert.doesNotMatch(mod, /navy sweater/);
+    assert.match(mod, /cream knit polo shirt/);
+    assert.match(mod, /rolled up sleeves/);
+
+    // replace: 새 옷으로 교체 또는 add 비어 있어도 기본 의상 제거
+    assert.equal(Plan.dress(gray, { mode: 'replace', add: 'black pajamas' }), `${longLook}, black pajamas`);
+    assert.equal(Plan.dress(gray, { mode: 'replace', add: '' }), longLook);
+
+    // keep이어도 행동에 nude/shirtless가 있으면 기본 의상 충돌을 제거
+    assert.equal(Plan.dress(gray, { mode: 'keep' }, 'nude, lying on bed'), longLook);
+    assert.doesNotMatch(Plan.dress(gray, { mode: 'keep' }, 'shirtless, wet hair'), /polo shirt|sweater/);
+});

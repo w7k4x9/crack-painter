@@ -151,9 +151,13 @@ const Engine = (() => {
             if (matchedPrev) {
                 const rawItem = (plan.characters || []).find(it => it.id === matchedPrev.id || it.name === matchedPrev.name);
                 const outfitMode = String(rawItem?.outfit?.mode || 'keep').toLowerCase();
+                const saved = s.characters.find(x => x.id === matchedPrev.id);
+                const nextLook = outfitMode === 'keep'
+                    ? matchedPrev.look
+                    : saved ? Plan.dress(saved, rawItem?.outfit, c.action) : c.look;
                 return {
                     ...matchedPrev,
-                    look: outfitMode === 'keep' ? matchedPrev.look : c.look,
+                    look: nextLook,
                     action: c.action,
                     caption: c.caption,
                     position: c.position || matchedPrev.position,

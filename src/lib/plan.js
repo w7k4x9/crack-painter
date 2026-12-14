@@ -77,16 +77,31 @@ const Plan = (() => {
         return null;
     }
 
-    /** 장면에서 옷을 바꿨을 때: keep(그대로) · replace(새 옷) · modify(일부 빼고 더하기) */
-    function dress(saved, outfit) {
+    const NUDE_TAGS = new Set(['nude', 'naked', 'completely nude', 'uncensored nude']);
+    const UPPER_GARMENT_RE = /\b(shirt|t-shirt|tee|polo|sweater|jacket|coat|hoodie|blazer|vest|cardigan|blouse|top|turtleneck|suit|uniform|collar|tie|necktie|scarf|pullover|knit)\b/i;
+
+    /** 장면에서 옷을 바꿨을 때: keep(그대로) · replace(새 옷/탈의) · modify(일부 빼고 더하기) */
+    function dress(saved, outfit, actionTags = '') {
         const look = saved.look || '';
         const usual = saved.outfit || '';
         const add = T.text(outfit?.add);
         const mode = String(outfit?.mode || 'keep').toLowerCase();
-        if (mode === 'replace' && add) return T.join([look, add]);
+        if (mode === 'replace' || mode === 'remove' || mode === 'none') {
+            return T.join([look, add]);
+        }
         if (mode === 'modify') {
-            const gone = new Set(T.split(outfit?.remove).map(T.key));
-            return T.join([look, ...T.split(usual).filter(t => !gone.has(T.key(t))), add]);
+            const removes = T.split(outfit?.remove).map(T.key).filter(Boolean);
+            const drop = tag => {
+                const k = T.key(tag);
+                return removes.some(r => k === r || (r.length >= 3 && (k.includes(r) || r.includes(k))));
+            };
+            return T.join([look, ...T.split(usual).filter(t => !drop(t)), add]);
+        }
+        // mode === 'keep' 이어도 행동 태그에 알몸/상의탈의가 명시됐으면 기본 의상 충돌을 제거
+        const actKeys = T.split(actionTags).map(T.key);
+        if (actKeys.some(k => NUDE_TAGS.has(k))) return look;
+        if (actKeys.some(k => k === 'shirtless' || k === 'topless')) {
+            return T.join([look, ...T.split(usual).filter(t => !UPPER_GARMENT_RE.test(T.key(t)))]);
         }
         return T.join([look, usual]);
     }
@@ -108,7 +123,7 @@ const Plan = (() => {
             if (saved) {
                 if (taken.has(saved.id)) continue;
                 taken.add(saved.id);
-                chars.push(slot({ ...common, id: saved.id, source: 'saved', name: saved.name, aliases: saved.aliases || [], look: dress(saved, item?.outfit), uc: saved.uc || '' }));
+                chars.push(slot({ ...common, id: saved.id, source: 'saved', name: saved.name, aliases: saved.aliases || [], look: dress(saved, item?.outfit, common.action), uc: saved.uc || '' }));
                 continue;
             }
             const look = T.text(item?.look || item?.appearance);

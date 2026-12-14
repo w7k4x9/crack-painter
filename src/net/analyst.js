@@ -59,9 +59,12 @@ const Analyst = (() => {
 규칙 1 · 칸마다 맡은 것이 따로 있다
 - 작가, 화풍, 퀄리티, 연도 태그(artist:…, masterpiece, very aesthetic, year 2024, …style 같은 것)는 어디에도 쓰지 않는다. 사용자가 따로 정해 둔다.
 - 인원수 태그(1girl, 2boys, solo …)는 scene 과 tags 에 쓰지 않는다. 프로그램이 직접 센다. 예외는 미등록 인물 look 의 성별 태그 하나.
-- 등록 인물의 머리색, 눈색, 체형, 평소 옷은 다시 쓰지 않는다. 이미 저장돼 있다.
+- 등록 인물의 머리색, 눈색, 체형은 다시 쓰지 않는다. 이미 저장돼 있다.
 - 대명사('그', '그녀')나 호칭·직함('팀장', '대표' 등)으로만 나와도 앞 대화와 문맥상 [등록 인물] 중 한 명이면 절대 미등록 엑스트라로 만들지 말고, 반드시 해당 등록 인물의 id와 등록 이름을 그대로 쓴다. 성/이름 일부만 나오거나 영어/한국어 표기가 달라도 같은 인물이면 그 id를 쓴다.
-- outfit 은 이 장면에서 옷이 실제로 바뀐 경우에만 replace 나 modify 로 쓴다. 예: 재킷을 벗었다 → modify, remove "jacket".
+- 기본 의상 변경 (중요): 대화·상황·배경상 지금 입고 있는 옷이 [등록 인물]의 '기본 의상'과 다르면(잠옷, 운동복, 사복, 정장, 셔츠, 가운, 수영복, 젖은 옷, 상의 탈의, 알몸, 겉옷 벗음 등) 반드시 outfit 으로 반영한다.
+  · 다른 옷으로 갈아입었거나 알몸/탈의면 mode: "replace", add: "현재 입은 옷 태그 (예: white dress shirt, loosened necktie 또는 nude, shirtless)".
+  · 기본 의상에서 일부만 벗거나(재킷·스웨터 등) 바꾸면 mode: "modify", remove: "벗은 기본 의상 태그", add: "추가/변형 태그".
+  · 옷 언급이 없고 평소 기본 의상 그대로일 때만 mode: "keep". 바뀐 옷 태그는 tags가 아니라 outfit.add에 넣는다.
 - 이름과 고유명사는 tags 에도 caption 에도 넣지 않는다. caption 에서 인물을 가리킬 때는 "the man on the right" 처럼 화면 속 위치로 부른다.
 
 규칙 2 · 원문에 있는 것만 (단, 사용자 수정 요청이 최우선)
@@ -109,8 +112,9 @@ ${v5
     function user({ characters, allCharacters = [], note, context, paragraphs, fixedParagraph, request, people, focus, camera }) {
         const fmt = list => list.map(c => {
             const alias = c.aliases?.length ? ` | 별칭=${c.aliases.join(', ')}` : '';
-            const look = Tags.join([c.look, c.outfit]).slice(0, 200);
-            return `- id=${c.id} | 이름=${c.name}${alias} | 외형(참고만, 다시 쓰지 말 것)=${look}`;
+            const look = String(c.look || '').trim().slice(0, 220);
+            const outfit = String(c.outfit || '').trim().slice(0, 180);
+            return `- id=${c.id} | 이름=${c.name}${alias} | 외형(참고만)=${look}${outfit ? ` | 기본 의상=${outfit}` : ' | 기본 의상=(없음)'}`;
         }).join('\n');
         const cast = characters.length
             ? fmt(characters)
