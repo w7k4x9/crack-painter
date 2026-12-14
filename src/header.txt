@@ -17,6 +17,7 @@
 // @connect      image.novelai.net
 // @connect      api.novelai.net
 // @connect      generativelanguage.googleapis.com
+// @connect      api.anthropic.com
 // @connect      api.deepseek.com
 // @require      https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js
 // @run-at       document-idle

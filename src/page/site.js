@@ -149,5 +149,59 @@ const Site = (() => {
         return safeName(t && !/^(크랙|crack)$/i.test(t) ? t : room());
     }
 
-    return { MINE, room, fingerprint, keyOf, replies, paragraphs, history, place, byKey, menuModelRow, theme, text, roomTitle, safeName };
+    // ── 스토리 정보 (스토리별 폴더 저장용) ────────────────────
+    const storyCache = new Map();       // roomId → { id, name, roomId }
+    const storyInflight = new Map();
+
+    function storyIdFromUrl() {
+        const m = location.pathname.match(/\/(?:stories|characters)\/([^/?#]+)/);
+        return m ? m[1] : '';
+    }
+
+    function accessToken() {
+        const m = document.cookie.match(/(?:^|;\s*)access_token=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    /** 동기 조회: 캐시가 있으면 스토리 정보를, 없으면 URL·화면 제목 기반 임시값을 돌려준다. */
+    function storyPeek() {
+        const roomId = room();
+        if (!roomId) return { id: '', name: '', roomId: '' };
+        return storyCache.get(roomId) || { id: storyIdFromUrl() || roomId, name: roomTitle(), roomId };
+    }
+
+    /** 현재 채팅방이 속한 스토리의 id·이름을 크랙 API에서 확인(캐시). 실패하면 화면 제목으로 폴백. */
+    async function story() {
+        const roomId = room();
+        if (!roomId) return { id: '', name: '', roomId: '' };
+        if (storyCache.has(roomId)) return storyCache.get(roomId);
+        if (storyInflight.has(roomId)) return storyInflight.get(roomId);
+        const fallback = { id: storyIdFromUrl() || roomId, name: roomTitle(), roomId };
+        const p = (async () => {
+            try {
+                const tok = accessToken();
+                const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
+                const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+                const t = ctrl ? setTimeout(() => ctrl.abort(), 3000) : 0;
+                const res = await fetch(`https://crack-api.wrtn.ai/crack-gen/v3/chats/${encodeURIComponent(roomId)}`, {
+                    headers, credentials: 'include', signal: ctrl?.signal
+                });
+                if (t) clearTimeout(t);
+                if (res.ok) {
+                    const j = await res.json();
+                    const d = j?.data ?? j ?? {};
+                    const id = String(d?.story?._id || d?.character?._id || d?.storyId || d?.characterId || fallback.id);
+                    const rawName = d?.story?.name || d?.story?.title || d?.character?.name || d?.title || '';
+                    const info = { id, name: rawName ? safeName(rawName) : fallback.name, roomId };
+                    storyCache.set(roomId, info);
+                    return info;
+                }
+            } catch (_) { /* API 불가 시 화면 제목 폴백 */ }
+            return fallback;
+        })().finally(() => { storyInflight.delete(roomId); });
+        storyInflight.set(roomId, p);
+        return p;
+    }
+
+    return { MINE, room, fingerprint, keyOf, replies, paragraphs, history, place, byKey, menuModelRow, theme, text, roomTitle, story, storyPeek, safeName };
 })();

@@ -235,13 +235,15 @@ const Inline = (() => {
 
     function start() {
         Kit.pageStyle();
-        Disk.load();
+        const warmStory = () => Site.story().then(st => Disk.load(st.id)).catch(() => Disk.load());
+        warmStory();
         let path = location.pathname;
         new MutationObserver(changes => {
             if (changes.some(c => !c.target.closest?.(Site.MINE) && c.target.id !== 'kp-host')) soon();
             if (location.pathname !== path) {
                 path = location.pathname;
                 Engine.forgetAll();
+                warmStory();
                 soon();
             }
         }).observe(document.body, { childList: true, subtree: true });

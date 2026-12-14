@@ -17,6 +17,7 @@ const Settings = (() => {
     let pane = 'api';
     let person = null;      // 캐릭터 화면에서 열어 둔 인물 id
     let stopListening = null;
+    let backupWithKeys = false;
 
     function open(which) {
         if (which) pane = which;
@@ -57,9 +58,9 @@ const Settings = (() => {
     const select = (k, choices, value, extra = '') => `<select class="dropdown" data-k="${k}"${extra} style="width:auto">${Kit.options(choices, value)}</select>`;
 
     // ── 연결 ───────────────────────────────────────────
-    const SHAPES = { naiKey: /^pst-/, geminiKey: /^AIza/, deepseekKey: /^sk-/ };
-    const KEY_NAMES = { naiKey: 'NovelAI 토큰(pst-…)', geminiKey: 'Gemini 키(AIza…)', deepseekKey: 'DeepSeek 키(sk-…)' };
-    const PREFIX = { naiKey: 'pst-', geminiKey: 'AIza', deepseekKey: 'sk-' };
+    const SHAPES = { naiKey: /^pst-/, geminiKey: /^AIza/, claudeKey: /^sk-ant-/, deepseekKey: /^sk-(?!ant-)/ };
+    const KEY_NAMES = { naiKey: 'NovelAI 토큰(pst-…)', geminiKey: 'Gemini 키(AIza…)', claudeKey: 'Claude 키(sk-ant-…)', deepseekKey: 'DeepSeek 키(sk-…)' };
+    const PREFIX = { naiKey: 'pst-', geminiKey: 'AIza', claudeKey: 'sk-ant-', deepseekKey: 'sk-' };
     const whoseKey = value => Object.keys(SHAPES).find(f => SHAPES[f].test(value)) || null;
 
     function keyHint(field, value) {
@@ -83,9 +84,11 @@ const Settings = (() => {
         if (a.provider === 'none') {
             analyzer = '<div class="cell"><span class="cell-label dim">분석 AI 없이 NovelAI 토큰만으로 써. 스튜디오를 열면 등록 인물만 채워진 빈 장면이 나오고, 장면 태그와 자세는 직접 쓰면 돼. ⚡ 바로 생성은 외형·스타일만으로 그려.</span></div>';
         } else {
-            analyzer = a.provider === 'deepseek'
-                ? keyRow('deepseekKey', 'DeepSeek 키', 'sk-…', k) + row('모델', '', select('analyzer.deepseekModel', Analyst.DEEPSEEK_MODELS, a.deepseekModel))
-                : keyRow('geminiKey', 'Gemini 키', 'AIza…', k) + row('모델', '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent)">Google AI Studio</a>에서 무료로 키를 받을 수 있어', select('analyzer.geminiModel', Analyst.GEMINI_MODELS, a.geminiModel));
+            analyzer = a.provider === 'claude'
+                ? keyRow('claudeKey', 'Claude 키', 'sk-ant-…', k) + row('모델', '<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" style="color:var(--accent)">Anthropic Console</a>에서 발급', select('analyzer.claudeModel', Analyst.CLAUDE_MODELS, a.claudeModel))
+                : a.provider === 'deepseek'
+                    ? keyRow('deepseekKey', 'DeepSeek 키', 'sk-…', k) + row('모델', '', select('analyzer.deepseekModel', Analyst.DEEPSEEK_MODELS, a.deepseekModel))
+                    : keyRow('geminiKey', 'Gemini 키', 'AIza…', k) + row('모델', '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent)">Google AI Studio</a>에서 무료로 키를 받을 수 있어', select('analyzer.geminiModel', Analyst.GEMINI_MODELS, a.geminiModel));
             analyzer += row('생각 깊이', '깊을수록 장면 선택이 정확하지만 느려', select('analyzer.thinking', [['auto', '자동'], ['fast', '빠르게'], ['normal', '보통'], ['deep', '깊게']], a.thinking))
                 + '<div class="cell"><span class="cell-label" data-llm-status><small>키와 모델이 맞는지 짧은 요청으로 확인해</small></span><button class="button" data-do="test-llm">확인</button></div>';
         }
@@ -97,7 +100,7 @@ const Settings = (() => {
           </div>
           <div class="caption">장면 분석 AI</div>
           <div class="card">
-            ${row('사용할 AI', '채팅을 읽고 어떤 장면을 그릴지 고르는 역할 · NovelAI 토큰과는 별개야', Kit.seg('provider', [['gemini', 'Gemini'], ['deepseek', 'DeepSeek'], ['none', '안 씀']], a.provider))}
+            ${row('사용할 AI', '채팅을 읽고 어떤 장면을 그릴지 고르는 역할 · NovelAI 토큰과는 별개야', Kit.seg('provider', [['gemini', 'Gemini'], ['claude', 'Claude'], ['deepseek', 'DeepSeek'], ['none', '안 씀']], a.provider))}
             ${analyzer}
           </div>
           <p class="aside">키는 Tampermonkey/Violentmonkey 저장소에 저장돼. 탭을 여러 개 열어도 다른 탭이 지우지 않아. 스크립트를 지우고 새로 설치하면 저장소도 같이 지워지니까, 업데이트는 설치된 스크립트를 덮어쓰는 방식으로 해줘.</p>`;
@@ -220,7 +223,7 @@ const Settings = (() => {
           <div class="caption">인원</div>
           <div class="card">
             ${row('그릴 인원', '1명이면 장면의 중심 인물 한 명만 solo로 그려. 채팅방마다 따로 정할 수도 있어.', Kit.seg('people', [['auto', '자동'], ['1', '1명'], ['2', '최대 2명'], ['3', '최대 3명']], String(p.scene.people)))}
-            ${row('카메라', 'POV 스냅샷: 내 눈으로 몰래 찍은 듯한 구도(pov, candid shot, snapshot). 자유: 장면마다 AI가 구도를 골라.', Kit.seg('camera', [['pov', 'POV 스냅샷'], ['free', '자유']], String(p.scene.camera || 'pov')))}
+            ${row('카메라', '스냅 포트레이트: 2::portrait, candid shot,:: 구도 기본 적용. 자유: 장면마다 AI가 구도를 골라.', Kit.seg('camera', [['pov', '스냅 포트레이트'], ['free', '자유']], String(p.scene.camera || 'pov')))}
           </div>
           <div class="caption">모델</div>
           <div class="card">
@@ -249,13 +252,27 @@ const Settings = (() => {
     // ── 저장 공간 ──────────────────────────────────────
     function storagePane() {
         const f = Prefs.get().folder;
+        const peek = Site.storyPeek();
+        const storyBox = Disk.supported && peek.id
+            ? `<div class="caption">이 스토리 전용 폴더 · <span data-story-name>${esc(peek.name || '현재 스토리')}</span></div>
+               <div class="card">
+                 <div class="cell">
+                   <span class="cell-label"><b>전용 저장 폴더</b><small data-story-folder>확인 중…</small></span>
+                   <button class="button" data-do="story-folder-pick">폴더 선택…</button>
+                   <button class="button hide" data-do="story-folder-grant">다시 허용</button>
+                   <button class="button is-danger hide" data-do="story-folder-clear">해제</button>
+                 </div>
+               </div>
+               <p class="aside">이 스토리에서 만든 삽화만 이 폴더에 바로 저장돼. 다른 스토리 삽화는 여기 들어오지 않아.</p>`
+            : '';
         const folder = Disk.supported
-            ? row('폴더에도 저장', '생성할 때마다 PNG를 이 폴더에 바로 써. NovelAI 메타데이터(프롬프트·시드)도 그대로 들어 있어.', Kit.toggle('folder-enabled', Boolean(f.enabled)))
-              + '<div class="cell"><span class="cell-label"><b>저장 폴더</b><small data-folder>확인 중…</small></span><button class="button" data-do="folder-pick">폴더 선택…</button><button class="button hide" data-do="folder-grant">다시 허용</button></div>'
-              + row('채팅방마다 하위 폴더', '폴더/채팅방 이름/날짜_제목_시드.png', Kit.toggle('folder-perRoom', f.perRoom !== false))
+            ? row('기본 폴더에도 저장', '전용 폴더가 없는 스토리의 삽화를 이 폴더에 저장해. NovelAI 메타데이터(프롬프트·시드)도 그대로 들어 있어.', Kit.toggle('folder-enabled', Boolean(f.enabled)))
+              + '<div class="cell"><span class="cell-label"><b>기본 저장 폴더</b><small data-folder>확인 중…</small></span><button class="button" data-do="folder-pick">폴더 선택…</button><button class="button hide" data-do="folder-grant">다시 허용</button></div>'
+              + row('스토리별 하위 폴더', '폴더/스토리 이름/날짜_제목_시드.png (같은 스토리의 다른 채팅방도 한 폴더에 모여)', Kit.toggle('folder-perRoom', f.perRoom !== false))
             : row('이 브라우저는 폴더 지정을 지원하지 않아', 'Chrome · Edge · Whale 에서 쓸 수 있어. 대신 생성할 때마다 다운로드 폴더로 받을 수 있어.', '');
         return `
-          <div class="caption">내 컴퓨터 폴더</div>
+          ${storyBox}
+          <div class="caption">내 컴퓨터 폴더 (기본)</div>
           <div class="card">
             ${folder}
             ${row('생성할 때마다 다운로드', `${Disk.supported ? '폴더 저장을 끈 경우에만 · ' : ''}브라우저 다운로드 폴더로 받아`, Kit.toggle('folder-download', Boolean(f.download)))}
@@ -267,21 +284,58 @@ const Settings = (() => {
             <div class="cell"><span class="cell-label"><b>이 채팅방 삽화</b></span><span class="dim" data-room-count>…</span><button class="button" data-do="open-gallery">갤러리</button><button class="button is-danger" data-do="clear-room">모두 지우기</button></div>
           </div>
           <p class="aside">다른 기기와는 공유되지 않아.</p>
+          <div class="caption">설정 백업</div>
+          <div class="card">
+            <div class="cell">
+              <span class="cell-label"><b>설정 · 캐릭터 · 스타일</b><small>파일 하나로 받아 두면 재설치나 다른 브라우저에서도 그대로 복원할 수 있어. 삽화 이미지는 들어가지 않아.</small></span>
+              <button class="button" data-do="backup-export">백업 받기</button>
+              <button class="button" data-do="backup-import">불러오기…</button>
+              <input type="file" accept=".json,application/json" data-backup-file class="hide">
+            </div>
+            ${row('API 키도 함께 넣기', '켜면 백업 파일에 API 키가 포함돼. 남에게 공유하지 마.', Kit.toggle('backup-keys', backupWithKeys))}
+          </div>
           <div class="caption">정보</div>
           <div class="card">${row('Crack Painter', `버전 ${esc(VERSION)}`, '<a class="button" href="https://github.com/w7k4x9/crack-painter" target="_blank" rel="noopener">GitHub</a>')}</div>`;
     }
 
     async function fillFolder() {
         const label = win?.el.querySelector('[data-folder]');
-        if (!label) return;
-        const st = await Disk.status();
-        const grant = win?.el.querySelector('[data-do="folder-grant"]');
-        if (!st.set) { label.textContent = '아직 안 골랐어'; grant?.classList.add('hide'); return; }
-        const ok = st.permission === 'granted';
-        label.innerHTML = `<b style="font-weight:500;color:var(--text)">${esc(st.name)}</b> · ${ok ? '<span class="ok-text">쓰기 허용됨</span>' : '<span class="warn-text">권한 다시 필요</span>'}`;
-        grant?.classList.toggle('hide', ok);
-        const pick = win?.el.querySelector('[data-do="folder-pick"]');
-        if (pick) pick.textContent = '변경…';
+        if (label) {
+            const st = await Disk.status();
+            const grant = win?.el.querySelector('[data-do="folder-grant"]');
+            if (!st.set) {
+                label.textContent = '아직 안 골랐어';
+                grant?.classList.add('hide');
+            } else {
+                const ok = st.permission === 'granted';
+                label.innerHTML = `<b style="font-weight:500;color:var(--text)">${esc(st.name)}</b> · ${ok ? '<span class="ok-text">쓰기 허용됨</span>' : '<span class="warn-text">권한 다시 필요</span>'}`;
+                grant?.classList.toggle('hide', ok);
+                const pick = win?.el.querySelector('[data-do="folder-pick"]');
+                if (pick) pick.textContent = '변경…';
+            }
+        }
+        const sLabel = win?.el.querySelector('[data-story-folder]');
+        if (sLabel) {
+            const info = await Site.story();
+            const nameEl = win?.el.querySelector('[data-story-name]');
+            if (nameEl && info.name) nameEl.textContent = info.name;
+            const st = info.id ? await Disk.status(info.id) : { set: false };
+            const grant = win?.el.querySelector('[data-do="story-folder-grant"]');
+            const clear = win?.el.querySelector('[data-do="story-folder-clear"]');
+            const pick = win?.el.querySelector('[data-do="story-folder-pick"]');
+            if (!st.set) {
+                sLabel.textContent = '지정 안 함 (기본 폴더의 스토리별 하위 폴더 사용)';
+                grant?.classList.add('hide');
+                clear?.classList.add('hide');
+                if (pick) pick.textContent = '폴더 선택…';
+            } else {
+                const ok = st.permission === 'granted';
+                sLabel.innerHTML = `<b style="font-weight:500;color:var(--text)">${esc(st.name)}</b> · ${ok ? '<span class="ok-text">쓰기 허용됨</span>' : '<span class="warn-text">권한 다시 필요</span>'}`;
+                grant?.classList.toggle('hide', ok);
+                clear?.classList.remove('hide');
+                if (pick) pick.textContent = '변경…';
+            }
+        }
     }
 
     async function fillStorage() {
@@ -320,17 +374,51 @@ const Settings = (() => {
     async function act(name, btn) {
         const roomId = Site.room();
         switch (name) {
+            case 'story-folder-pick': {
+                const peek = Site.storyPeek();
+                if (!peek.id) return;
+                try {
+                    await Disk.choose(peek.id);
+                    const info = await Site.story();
+                    if (info.id && info.id !== peek.id) {
+                        const handle = await Disk.load(peek.id);
+                        if (handle) {
+                            await Vault.setMeta(`folder:story:${info.id}`, handle);
+                            await Disk.load(info.id);
+                            await Disk.clear(peek.id);
+                        }
+                    }
+                    fillFolder();
+                    Kit.toast({ title: `'${info.name || peek.name}' 전용 폴더를 정했어`, kind: 'ok', body: '이 스토리 삽화만 이 폴더에 저장돼.' });
+                } catch (e) {
+                    if (e?.name !== 'AbortError') Engine.report(e, '폴더를 열지 못했어');
+                }
+                break;
+            }
+            case 'story-folder-grant': {
+                const sid = Site.storyPeek().id;
+                if (sid) await Disk.warm(true, sid);
+                fillFolder();
+                break;
+            }
+            case 'story-folder-clear': {
+                const info = await Site.story();
+                if (info.id) await Disk.clear(info.id);
+                fillFolder();
+                Kit.toast({ title: '전용 폴더를 해제했어', kind: 'ok' });
+                break;
+            }
             case 'folder-pick':
                 try {
                     await Disk.choose();
                     Prefs.edit(d => { d.folder.enabled = true; });
                     draw();
-                    Kit.toast({ title: '저장 폴더를 정했어', kind: 'ok', body: '다음 생성부터 이 폴더에도 저장돼.' });
+                    Kit.toast({ title: '기본 저장 폴더를 정했어', kind: 'ok', body: '전용 폴더가 없는 스토리는 이 폴더의 스토리별 하위 폴더에 저장돼.' });
                 } catch (e) {
                     if (e?.name !== 'AbortError') Engine.report(e, '폴더를 열지 못했어');
                 }
                 break;
-            case 'folder-grant': await Disk.warm(true); fillFolder(); break;
+            case 'folder-grant': await Disk.warm(true, null); fillFolder(); break;
             case 'open-gallery': Gallery.open(); break;
             case 'test-nai': testNai(); break;
             case 'test-llm': testLlm(); break;
@@ -385,6 +473,22 @@ const Settings = (() => {
                 Kit.toast({ title: '스타일로 옮겼어', kind: 'ok', body: '설정 → 스타일에서 확인할 수 있어.' });
                 break;
             case 'goto-chars': pane = 'chars'; draw(); break;
+            case 'backup-export': {
+                const data = Prefs.backup(backupWithKeys);
+                const now = new Date();
+                const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+                const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+                const a = Object.assign(document.createElement('a'), { href: url, download: `크랙페인터_설정백업_${stamp}.json` });
+                document.body.append(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+                Kit.toast({ title: '설정 백업 파일을 받았어', kind: 'ok', body: backupWithKeys ? 'API 키가 포함돼 있으니 남에게 공유하지 마.' : '설정·캐릭터·스타일이 들어 있어.' });
+                break;
+            }
+            case 'backup-import':
+                win?.el.querySelector('[data-backup-file]')?.click();
+                break;
             case 'clear-room': {
                 if (!roomId || !Kit.confirmTap(btn, '정말 모두 삭제')) return;
                 for (const r of await Vault.roomList(roomId)) await Vault.dropRecord(roomId, r.messageKey);
@@ -420,11 +524,29 @@ const Settings = (() => {
             const btn = ev.target.closest('[data-do]');
             if (btn && !btn.closest('.traffic')) act(btn.dataset.do, btn);
         });
-        el.addEventListener('change', ev => {
+        el.addEventListener('change', async ev => {
             const t = ev.target;
             const d = t.dataset;
             const roomId = Site.room();
-            if (d.secret) {
+            if ('backupFile' in d) {
+                const file = t.files?.[0];
+                t.value = '';
+                if (!file) return;
+                try {
+                    const data = JSON.parse(await file.text());
+                    const c = Prefs.restore(data);
+                    draw();
+                    const parts = [
+                        c.characters && `캐릭터 ${c.characters}`,
+                        c.presets && `프리셋 ${c.presets}`,
+                        c.rooms && `채팅방 ${c.rooms}`,
+                        c.keys && `API 키 ${c.keys}`
+                    ].filter(Boolean);
+                    Kit.toast({ title: '설정을 불러왔어', kind: 'ok', body: parts.length ? parts.join(' · ') : '기본 설정을 적용했어.' });
+                } catch (e) {
+                    Kit.toast({ title: '백업을 불러오지 못했어', kind: 'bad', body: String(e?.message || e) });
+                }
+            } else if (d.secret) {
                 clearTimeout(keyTimer);
                 saveKey(d.secret, t.value);
             } else if (d.k) {
@@ -443,7 +565,9 @@ const Settings = (() => {
     }
 
     function toggled(name, on, roomId) {
-        if (name.startsWith('folder-')) {
+        if (name === 'backup-keys') {
+            backupWithKeys = on;
+        } else if (name.startsWith('folder-')) {
             const key = name.slice(7);
             Prefs.edit(p => { p.folder[key] = on; });
             if (key === 'enabled' && on) Disk.status().then(st => { if (!st.set) win?.el.querySelector('[data-do="folder-pick"]')?.click(); });
@@ -483,10 +607,15 @@ const Settings = (() => {
         if (!box) return;
         const p = Prefs.get();
         const k = Prefs.keys();
-        const deep = p.analyzer.provider === 'deepseek';
+        const prov = p.analyzer.provider;
+        const pick = {
+            claude: [k.claudeKey, p.analyzer.claudeModel],
+            deepseek: [k.deepseekKey, p.analyzer.deepseekModel],
+            gemini: [k.geminiKey, p.analyzer.geminiModel]
+        }[prov] || [k.geminiKey, p.analyzer.geminiModel];
         box.innerHTML = '<small>확인 중…</small>';
         try {
-            await Analyst.ping(p.analyzer.provider, deep ? k.deepseekKey : k.geminiKey, deep ? p.analyzer.deepseekModel : p.analyzer.geminiModel);
+            await Analyst.ping(prov, pick[0], pick[1]);
             box.innerHTML = '<b class="ok-text">연결됨</b><small>JSON 응답 확인</small>';
         } catch (e) {
             box.innerHTML = `<b class="bad-text">실패</b><small>${esc(e.message)}</small>`;

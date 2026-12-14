@@ -84,6 +84,17 @@ const Plan = (() => {
         return state;
     }
 
+    const CAMERA_TAG = '2::portrait, candid shot,::';
+    const CAMERA_DROP = new Set(['portrait', 'candid shot', 'pov', 'snapshot', 'portrait, candid shot', 'portrait, candid shot,']);
+
+    /** 기본 카메라 모드면 장면 태그 맨 앞에 2::portrait, candid shot,:: 를 보장한다. */
+    function applyCamera(state, camera) {
+        if (camera === 'free' || !state?.scene) return state;
+        const rest = T.split(state.scene.tags).filter(t => !CAMERA_DROP.has(T.key(t)));
+        state.scene.tags = T.join([CAMERA_TAG, ...rest]);
+        return state;
+    }
+
     /** 코드펜스나 앞뒤 설명이 붙은 응답에서도 JSON을 꺼낸다. */
     function parse(reply) {
         const raw = String(reply || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -97,5 +108,5 @@ const Plan = (() => {
         }
     }
 
-    return { toState, clean, dress, parse };
+    return { toState, clean, applyCamera, dress, parse, CAMERA_TAG };
 })();

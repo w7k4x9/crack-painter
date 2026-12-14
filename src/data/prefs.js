@@ -7,7 +7,7 @@ const Prefs = (() => {
 
     const SETTINGS = 'cp_settings_v1';
     const SECRETS = 'cp_secrets_v1';
-    const KEY_FIELDS = ['naiKey', 'geminiKey', 'deepseekKey'];
+    const KEY_FIELDS = ['naiKey', 'geminiKey', 'claudeKey', 'deepseekKey'];
 
     const subscribers = new Set();
     const subscribe = fn => { subscribers.add(fn); return () => subscribers.delete(fn); };
@@ -38,7 +38,7 @@ const Prefs = (() => {
     function blank() {
         return {
             v: 1,
-            analyzer: { provider: 'gemini', geminiModel: 'gemini-3.7-flash', deepseekModel: 'deepseek-v4-flash', thinking: 'auto' },
+            analyzer: { provider: 'gemini', geminiModel: 'gemini-3.7-flash', claudeModel: 'claude-sonnet-5-5', deepseekModel: 'deepseek-v4-flash', thinking: 'auto' },
             model: Models.DEFAULT,
             gen: { ...Nai.GEN_DEFAULTS },
             style: { pos: '', neg: '' },
@@ -119,5 +119,91 @@ const Prefs = (() => {
         return s.rooms[roomId];
     }
 
-    return { get, edit, keys, setKey, subscribe, notify, cast, room, newId };
+    // ── 설정 백업 · 복원 ────────────────────────────────
+    function backup(withKeys = false) {
+        const out = {
+            app: 'crack-painter',
+            kind: 'settings-backup',
+            version: 2,
+            exportedAt: new Date().toISOString(),
+            settings: get()
+        };
+        if (withKeys) out.keys = keys();
+        return out;
+    }
+
+    function restore(data) {
+        if (!data || data.app !== 'crack-painter' || data.kind !== 'settings-backup') {
+            throw new Error('크랙 페인터 설정 백업 파일이 아니야.');
+        }
+        const counts = { characters: 0, presets: 0, rooms: 0, keys: 0 };
+        const keyMap = { nai: 'naiKey', gemini: 'geminiKey', claude: 'claudeKey', deepseek: 'deepseekKey' };
+        if (data.version === 1) {
+            // 2.0.1 백업 호환: 기본 스타일·인물·키 가져오기
+            const src = obj(data.settings);
+            const works = list(data.works);
+            edit(draft => {
+                if (src.base && !draft.style.pos) draft.style.pos = String(src.base);
+                if (src.baseNeg && !draft.style.neg) draft.style.neg = String(src.baseNeg);
+                for (const w of works) {
+                    for (const raw of list(w?.chars)) {
+                        const c = person(raw);
+                        if (!c.name) continue;
+                        const idx = draft.characters.findIndex(x => x.id === c.id || (x.name && x.name === c.name));
+                        if (idx >= 0) draft.characters[idx] = { ...c, id: draft.characters[idx].id };
+                        else draft.characters.push(c);
+                        counts.characters += 1;
+                    }
+                }
+            });
+        } else if (data.settings && typeof data.settings === 'object') {
+            const incoming = shape(data.settings);
+            edit(draft => {
+                for (const part of ['analyzer', 'gen', 'style', 'ui', 'scene', 'folder']) draft[part] = incoming[part];
+                draft.model = incoming.model;
+                // 프리셋 병합 (같은 id 또는 이름이면 갱신)
+                for (const p of incoming.presets) {
+                    if (!p?.name) continue;
+                    const idx = draft.presets.findIndex(x => x.id === p.id || (x.name && x.name === p.name));
+                    if (idx >= 0) draft.presets[idx] = { ...p, id: draft.presets[idx].id };
+                    else draft.presets.push({ ...p, id: p.id || newId('ps') });
+                    counts.presets += 1;
+                }
+                // 캐릭터 병합 (기존 id 유지 + 채팅방 참조 id 매핑)
+                const idMap = new Map();
+                for (const c of incoming.characters) {
+                    const idx = draft.characters.findIndex(x => x.id === c.id || (c.name && x.name === c.name));
+                    if (idx >= 0) {
+                        const kept = draft.characters[idx].id;
+                        idMap.set(c.id, kept);
+                        draft.characters[idx] = { ...c, id: kept };
+                    } else {
+                        idMap.set(c.id, c.id);
+                        draft.characters.push(c);
+                    }
+                    counts.characters += 1;
+                }
+                // 채팅방별 설정 병합
+                for (const [roomId, r] of Object.entries(incoming.rooms)) {
+                    if (!r || typeof r !== 'object') continue;
+                    const next = { ...r };
+                    if (Array.isArray(r.chars)) next.chars = [...new Set(r.chars.map(id => idMap.get(id) || id))];
+                    draft.rooms[roomId] = { ...(draft.rooms[roomId] || {}), ...next };
+                    counts.rooms += 1;
+                }
+            });
+        }
+        if (data.keys && typeof data.keys === 'object') {
+            for (const [k, val] of Object.entries(data.keys)) {
+                const field = KEY_FIELDS.includes(k) ? k : keyMap[k];
+                if (field && typeof val === 'string' && val.trim()) {
+                    setKey(field, val);
+                    counts.keys += 1;
+                }
+            }
+        }
+        return counts;
+    }
+
+    return { get, edit, keys, setKey, backup, restore, subscribe, notify, cast, room, newId };
 })();

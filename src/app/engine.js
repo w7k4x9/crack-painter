@@ -114,10 +114,10 @@ const Engine = (() => {
             // 분석 AI 없이: 등록 인물만 넣은 빈 장면. 장면 태그는 스튜디오에서 직접 쓴다.
             const who = input.focus ? [input.focus] : input.characters;
             const plan = { insertAfterParagraph: input.paragraphs.length - 1, characters: who.map(c => ({ id: c.id, name: c.name })) };
-            return limit(Plan.toState(plan, input.characters, s.style), input.people || 1, input.focus);
+            return Plan.applyCamera(limit(Plan.toState(plan, input.characters, s.style), input.people || 1, input.focus), input.camera);
         }
         const plan = await Analyst.run(input, { prefs: s, keys: Prefs.keys(), signal });
-        const state = limit(Plan.clean(Plan.toState(plan, input.characters, s.style)), input.people, input.focus);
+        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, s.style)), input.people, input.focus), input.camera);
         state.paragraph = Number.isInteger(opts.fixedParagraph) ? opts.fixedParagraph : Math.min(state.paragraph, input.paragraphs.length - 1);
         return state;
     }
@@ -126,15 +126,16 @@ const Engine = (() => {
     async function generate({ roomId, messageKey, markdown, state, model, gen, signal }) {
         const assembled = Compose.build(state, model);
         if (!assembled.base && !assembled.chars.length) throw new Error('프롬프트가 비어 있어.');
+        const story = await Site.story();
         const { blob, seed } = await Nai.draw({ assembled, gen, apiKey: Prefs.keys().naiKey, seed: gen.seed, signal });
         const imageId = await Vault.saveImage(blob);
-        Disk.save(blob, { title: state.title, seed }).catch(() => {});
+        Disk.save(blob, { title: state.title, seed, story }).catch(() => {});
 
         const rec = (await Vault.record(roomId, messageKey)) || { roomId, messageKey, history: [], index: 0 };
         rec.paragraph = state.paragraph ?? rec.paragraph ?? 0;
         rec.title = state.title || rec.title || '';
         const here = roomId === Site.room();
-        if (here) rec.roomName = Site.roomTitle();
+        if (here) rec.roomName = story.name || Site.roomTitle();
         rec.history.push({
             imageId, seed, model, gen: copy(gen), state: copy(state),
             sent: {
@@ -168,6 +169,7 @@ const Engine = (() => {
         const need = [];
         if (!k.naiKey) need.push('NovelAI 토큰');
         if (s.analyzer.provider === 'gemini' && !k.geminiKey) need.push('Gemini 키');
+        if (s.analyzer.provider === 'claude' && !k.claudeKey) need.push('Claude 키');
         if (s.analyzer.provider === 'deepseek' && !k.deepseekKey) need.push('DeepSeek 키');
         if (!need.length) return true;
         Settings.open('api');

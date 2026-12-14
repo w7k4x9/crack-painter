@@ -1,7 +1,7 @@
 // node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Tags, Compose, Plan, Nai } from './load.mjs';
+import { Tags, Compose, Plan, Nai, loadPrefsAndAnalyst } from './load.mjs';
 
 const V5 = 'nai-diffusion-5-full';
 const V45 = 'nai-diffusion-4-5-full';
@@ -169,4 +169,107 @@ test('NAI 응답에서 그림 꺼내기', () => {
     const stream = new Uint8Array([0x93, 0xA5, 1, 2, ...png(1), 9, 9, ...png(7), 0xC0]);
     assert.equal(Nai.image(stream.buffer).size, png(7).length);
     assert.throws(() => Nai.image(new TextEncoder().encode('{"statusCode":402,"message":"Not enough Anlas"}').buffer), /Not enough Anlas/);
+});
+
+test('Claude API 요청 형식과 생각 깊이 폴백', async () => {
+    const calls = [];
+    const { Analyst } = loadPrefsAndAnalyst({
+        httpSend: async req => {
+            calls.push(structuredClone(req));
+            if (calls.length === 1 && req.data.thinking) {
+                throw Object.assign(new Error('thinking unsupported'), { status: 400 });
+            }
+            return { content: [{ type: 'text', text: '{"ok":true,"insertAfterParagraph":0,"scene":{},"characters":[]}' }] };
+        }
+    });
+    assert.ok(Analyst.CLAUDE_MODELS.some(([id]) => id === 'claude-sonnet-5-5'));
+    const plan = await Analyst.run(
+        { characters: [], note: '', context: '', paragraphs: [{ index: 0, text: '안녕' }], people: 'auto', camera: 'pov' },
+        {
+            prefs: { model: V5, analyzer: { provider: 'claude', claudeModel: 'claude-sonnet-5-5', thinking: 'deep' } },
+            keys: { claudeKey: 'sk-ant-test-key' }
+        }
+    );
+    assert.equal(plan.ok, true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(calls[0].headers['x-api-key'], 'sk-ant-test-key');
+    assert.equal(calls[0].headers['anthropic-dangerous-direct-browser-access'], 'true');
+    assert.equal(calls[0].data.thinking.budget_tokens, 4096);
+    assert.equal(calls[1].data.thinking, undefined);
+    assert.equal(calls[1].data.max_tokens, 2500);
+});
+
+test('설정 백업과 복원 (키 선택, 캐릭터 병합, v1 호환)', () => {
+    const a = loadPrefsAndAnalyst();
+    a.Prefs.edit(d => {
+        d.analyzer.provider = 'claude';
+        d.analyzer.claudeModel = 'claude-opus-5-5';
+        d.style = { pos: 'artist:foo', neg: 'lowres' };
+        d.presets.push({ id: 'ps_1', name: '수채화', pos: 'watercolor', neg: '' });
+        d.characters.push({ id: 'ch_1', name: '민지', aliases: ['Minji'], look: '1girl, black hair', outfit: 'shirt', uc: '' });
+        d.rooms.r1 = { chars: ['ch_1'], note: '학교' };
+    });
+    a.Prefs.setKey('naiKey', 'pst-123');
+    a.Prefs.setKey('claudeKey', 'sk-ant-999');
+
+    const noKey = a.Prefs.backup(false);
+    assert.equal(noKey.keys, undefined);
+    const withKey = a.Prefs.backup(true);
+    assert.equal(withKey.keys.claudeKey, 'sk-ant-999');
+
+    const b = loadPrefsAndAnalyst();
+    b.Prefs.edit(d => {
+        d.characters.push({ id: 'ch_existing', name: '민지', aliases: [], look: 'old', outfit: '', uc: '' });
+    });
+    const counts = b.Prefs.restore(withKey);
+    assert.deepEqual(counts, { characters: 1, presets: 1, rooms: 1, keys: 2 });
+    const restored = b.Prefs.get();
+    assert.equal(restored.analyzer.provider, 'claude');
+    assert.equal(restored.analyzer.claudeModel, 'claude-opus-5-5');
+    assert.equal(restored.characters.length, 1);
+    assert.equal(restored.characters[0].id, 'ch_existing');
+    assert.equal(restored.characters[0].look, '1girl, black hair');
+    assert.deepEqual(restored.rooms.r1.chars, ['ch_existing']);
+    assert.equal(b.Prefs.keys().claudeKey, 'sk-ant-999');
+
+    // v1(2.0.1) 백업 호환 및 잘못된 파일 거부
+    const c = loadPrefsAndAnalyst();
+    const v1Counts = c.Prefs.restore({
+        app: 'crack-painter', kind: 'settings-backup', version: 1,
+        settings: { base: 'artist:v1', baseNeg: 'bad' },
+        works: [{ name: '작품', chars: [{ name: '이안', look: '1boy, silver hair', outfit: 'coat', uc: '' }] }],
+        keys: { nai: 'pst-v1', claude: 'sk-ant-v1' }
+    });
+    assert.equal(v1Counts.characters, 1);
+    assert.equal(v1Counts.keys, 2);
+    assert.equal(c.Prefs.get().style.pos, 'artist:v1');
+    assert.equal(c.Prefs.keys().claudeKey, 'sk-ant-v1');
+    assert.throws(() => c.Prefs.restore({ app: 'other' }), /백업 파일이 아니야/);
+});
+
+test('카메라 기본값: 2::portrait, candid shot,:: 적용 및 중복 제거', () => {
+    const { Analyst } = loadPrefsAndAnalyst();
+    const prompt = Analyst.user({
+        characters: [], note: '', context: '', paragraphs: [{ index: 0, text: '안녕' }], people: 'auto', camera: 'pov'
+    });
+    assert.match(prompt, /2::portrait, candid shot,::/);
+    assert.doesNotMatch(prompt, /pov, candid shot, snapshot/);
+
+    const st = { scene: { tags: 'pov, portrait, candid shot, snapshot, indoors, warm lighting' } };
+    Plan.applyCamera(st, 'pov');
+    assert.equal(st.scene.tags, '2::portrait, candid shot,::, indoors, warm lighting');
+
+    const free = { scene: { tags: 'cowboy shot, indoors' } };
+    Plan.applyCamera(free, 'free');
+    assert.equal(free.scene.tags, 'cowboy shot, indoors');
+
+    // Compose를 거쳐도 가중치 묶음 2::portrait, candid shot,:: 가 깨지지 않는다
+    const built = Compose.build({
+        style: { pos: 'artist:foo', neg: '' },
+        scene: { tags: st.scene.tags, caption: '', count: '' },
+        chars: [{ id: 'a', name: '민지', look: '1girl, black hair', action: 'smile', caption: '', uc: '' }],
+        neg: ''
+    }, V5);
+    assert.match(built.base, /1girl, solo, 2::portrait, candid shot,::, indoors, warm lighting/);
 });

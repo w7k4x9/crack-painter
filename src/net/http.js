@@ -2,7 +2,7 @@
 const Http = (() => {
     'use strict';
 
-    const SERVICES = [[/novelai\.net/, 'NovelAI'], [/googleapis\.com/, 'Gemini'], [/deepseek\.com/, 'DeepSeek']];
+    const SERVICES = [[/novelai\.net/, 'NovelAI'], [/googleapis\.com/, 'Gemini'], [/anthropic\.com/, 'Claude'], [/deepseek\.com/, 'DeepSeek']];
     const serviceOf = url => (SERVICES.find(([re]) => re.test(String(url || ''))) || [null, '서버'])[1];
 
     const STATUS_WORDS = {
@@ -25,6 +25,8 @@ const Http = (() => {
         if (service === 'Gemini' && (status === 403 || /API key not valid|API_KEY_INVALID|api key/i.test(detail))) {
             return { text: 'Gemini 키가 올바르지 않아. NovelAI 토큰(pst-…)이 아니라 Google AI Studio에서 받은 AIza… 키를 넣어야 해.', pane: 'api' };
         }
+        if (service === 'Claude' && status === 401) return { text: 'Claude 키가 올바르지 않아. Anthropic 콘솔에서 받은 sk-ant-… 키를 넣어줘.', pane: 'api' };
+        if (service === 'Claude' && status === 400 && /credit balance/i.test(detail)) return { text: 'Claude API 크레딧 잔액이 부족해. Anthropic 콘솔에서 크레딧을 충전해줘.' };
         if (service === 'DeepSeek' && status === 401) return { text: 'DeepSeek 키가 올바르지 않아.', pane: 'api' };
         if (service === 'NovelAI') {
             if (status === 401) return { text: 'NovelAI 토큰이 틀렸거나 만료됐어. NovelAI 설정에서 새 토큰을 받아 넣어줘.', pane: 'api' };

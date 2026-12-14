@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         크랙 페인터
 // @namespace    https://github.com/w7k4x9/crack-painter
-// @version      2.2.0
+// @version      2.3.0
 // @description  크랙(crack.wrtn.ai) 채팅 장면을 NovelAI 삽화로. 작가·화풍은 베이스, 인물은 캐릭터 칸으로 정확히 나눠 보냄.
 // @author       w7k4x9
 // @match        https://crack.wrtn.ai/*
@@ -17,6 +17,7 @@
 // @connect      image.novelai.net
 // @connect      api.novelai.net
 // @connect      generativelanguage.googleapis.com
+// @connect      api.anthropic.com
 // @connect      api.deepseek.com
 // @require      https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js
 // @run-at       document-idle
@@ -26,11 +27,11 @@
 (() => {
 'use strict';
 
-const VERSION = "2.2.0";
+const VERSION = "2.3.0";
 
-const SHELL_CSS = "/* 크랙 페인터 · 창과 컨트롤 (Shadow DOM 안). macOS 느낌. */\n:host { all: initial; }\n\n/* ── 색과 글꼴 ───────────────────────────────────────── */\n.shell {\n  --font: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", \"Pretendard Variable\", Pretendard, \"Noto Sans KR\", system-ui, sans-serif;\n  --mono: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace;\n  --accent: #007aff; --accent-soft: rgba(0, 122, 255, .14); --ring: rgba(0, 122, 255, .38);\n  --text: #1d1d1f; --text2: #6e6e73; --text3: #a1a1a6;\n  --win: rgba(246, 246, 248, .92); --win-solid: #f6f6f8;\n  --bar: rgba(236, 236, 240, .78); --side: rgba(232, 232, 237, .72); --stage: #e9e9ee;\n  --card: #fff; --field: #fff; --btn: #fff; --btn-hover: #f4f4f6;\n  --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .16);\n  --track: rgba(0, 0, 0, .065); --hover: rgba(0, 0, 0, .045);\n  --shadow: 0 0 0 .5px rgba(0, 0, 0, .22), 0 24px 70px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .12);\n  --ctl: 0 .5px 1.5px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .08);\n  --red: #ff3b30; --orange: #ff9500; --green: #28cd41; --yellow: #ffcc00; --purple: #af52de; --teal: #30b0c7; --pink: #ff2d55;\n  font: 13px/1.38 var(--font);\n  letter-spacing: -.003em;\n  color: var(--text);\n  -webkit-font-smoothing: antialiased;\n}\n.shell.dark {\n  --accent: #0a84ff; --accent-soft: rgba(10, 132, 255, .22); --ring: rgba(10, 132, 255, .5);\n  --text: #f5f5f7; --text2: #a1a1a6; --text3: #6e6e73;\n  --win: rgba(36, 36, 40, .9); --win-solid: #242428;\n  --bar: rgba(44, 44, 48, .82); --side: rgba(40, 40, 44, .7); --stage: #1b1b1e;\n  --card: rgba(255, 255, 255, .055); --field: rgba(255, 255, 255, .07); --btn: rgba(255, 255, 255, .12); --btn-hover: rgba(255, 255, 255, .17);\n  --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .16);\n  --track: rgba(255, 255, 255, .09); --hover: rgba(255, 255, 255, .06);\n  --shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 0 0 1px rgba(0, 0, 0, .6), 0 24px 70px rgba(0, 0, 0, .55);\n  --ctl: 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 1px rgba(0, 0, 0, .3);\n  --red: #ff453a; --orange: #ff9f0a; --green: #32d74b; --yellow: #ffd60a; --purple: #bf5af2; --teal: #40c8e0; --pink: #ff375f;\n}\n*, *::before, *::after { box-sizing: border-box; }\nbutton, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }\nsvg { display: block; }\n.hide { display: none !important; }\n.dim { color: var(--text2); }\n.small { font-size: 11px; }\n.fill { flex: 1; }\n.line { display: flex; align-items: center; gap: 8px; }\n.scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }\n.scroll::-webkit-scrollbar { width: 10px; height: 10px; }\n.scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--line-strong); background-clip: content-box; }\n@keyframes appear { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }\n@keyframes fade-in { from { opacity: 0; } }\n\n/* ── 창 ─────────────────────────────────────────────── */\n.stage-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }\n.scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(0, 0, 0, .18); animation: fade-in .18s ease; }\n.shell.dark .scrim { background: rgba(0, 0, 0, .35); }\n.window {\n  position: fixed; display: flex; flex-direction: column; min-width: 320px; min-height: 240px;\n  pointer-events: auto; overflow: hidden; border-radius: 12px;\n  background: var(--win); box-shadow: var(--shadow);\n  -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);\n  animation: appear .22s cubic-bezier(.2, .9, .3, 1.1);\n}\n.window.is-zoomed { inset: 12px !important; width: auto !important; height: auto !important; }\n.window-body { flex: 1; min-height: 0; }\n\n.chrome {\n  flex: none; height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;\n  padding: 0 14px 0 16px; background: var(--bar); border-bottom: .5px solid var(--line-strong);\n  user-select: none; cursor: default; touch-action: none;\n}\n.chrome-l, .chrome-r { display: flex; align-items: center; gap: 8px; min-width: 0; }\n.chrome-r { justify-content: flex-end; }\n.chrome-r .dropdown { max-width: 170px; }\n.chrome-c { min-width: 0; text-align: center; }\n.chrome-c b, .chrome-c small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.chrome-c b { font-size: 13px; font-weight: 600; }\n.chrome-c small { margin-top: 1px; font-size: 11px; color: var(--text2); }\n.traffic { display: flex; gap: 8px; margin-right: 6px; }\n.traffic i { width: 12px; height: 12px; border-radius: 50%; border: .5px solid rgba(0, 0, 0, .18); cursor: pointer; }\n.traffic .t-close { background: #ff5f57; }\n.traffic .t-zoom { background: #28c840; }\n.traffic i:hover { filter: brightness(.92); }\n.traffic .t-off { background: var(--track); cursor: default; }\n\n/* ── 버튼 ─────────────────────────────────────────── */\n.button {\n  display: inline-flex; align-items: center; justify-content: center; gap: 5px;\n  height: 24px; padding: 0 10px; border: 0; border-radius: 6px;\n  background: var(--btn); box-shadow: var(--ctl);\n  font-size: 13px; font-weight: 500; white-space: nowrap; cursor: default;\n}\na.button { color: inherit; text-decoration: none; }\n.button:hover { background: var(--btn-hover); }\n.button:active { filter: brightness(.94); }\n.button:disabled { opacity: .45; pointer-events: none; }\n.button svg { width: 14px; height: 14px; }\n.button.is-primary {\n  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));\n  box-shadow: 0 .5px 1px rgba(0, 0, 0, .25), inset 0 .5px 0 rgba(255, 255, 255, .25);\n}\n.button.is-primary:hover { background: var(--accent); }\n.button.is-danger { color: var(--red); }\n.button.is-ghost { background: transparent; box-shadow: none; }\n.button.is-ghost:hover { background: var(--hover); }\n.button.is-large { height: 28px; padding: 0 14px; border-radius: 7px; }\n.button.is-armed, .iconbutton.is-armed { width: auto; gap: 4px; padding: 0 8px; background: var(--red) !important; color: #fff !important; font-size: 12px; font-weight: 600; }\n.iconbutton.is-armed svg { width: 13px; height: 13px; }\n.iconbutton {\n  display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;\n  background: transparent; color: var(--text2); cursor: default;\n}\n.iconbutton:hover { background: var(--hover); color: var(--text); }\n.iconbutton svg { width: 16px; height: 16px; }\n.iconbutton.is-small { width: 22px; height: 22px; }\n.iconbutton.is-small svg { width: 13px; height: 13px; }\n.keys { margin-left: 2px; font-size: 11px; opacity: .75; }\n\n/* ── 입력 ─────────────────────────────────────────── */\n.input, .textarea, .dropdown {\n  width: 100%; min-height: 24px; padding: 4px 8px; border: 0; outline: 0; border-radius: 6px;\n  background: var(--field); box-shadow: var(--ctl); transition: box-shadow .12s;\n}\n.input:focus, .textarea:focus, .dropdown:focus { box-shadow: 0 0 0 .5px var(--accent), 0 0 0 3.5px var(--ring); }\n.input::placeholder, .textarea::placeholder { color: var(--text3); }\n.textarea { display: block; min-height: 54px; padding: 6px 8px; resize: vertical; font: 12.5px/1.45 var(--font); }\n.textarea.is-short { min-height: 38px; }\n.is-mono.textarea, .is-mono.input { font-family: var(--mono); font-size: 12px; }\n.input.is-num { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }\n.dropdown {\n  height: 24px; min-height: 0; padding-right: 26px; appearance: none; -webkit-appearance: none; cursor: default;\n  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.5 4 1.5l3 3M1 7.5l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");\n  background-repeat: no-repeat; background-position: right 8px center;\n}\n.shell.dark .dropdown option { background: #2c2c30; }\n\n.segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--track); }\n.segmented button {\n  height: 20px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent;\n  font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--text); cursor: default;\n}\n.segmented button.is-on { background: var(--btn); box-shadow: var(--ctl); }\n.shell.dark .segmented button.is-on { background: rgba(255, 255, 255, .2); }\n.segmented.is-small button { height: 18px; padding: 0 7px; font-size: 11px; }\n\n.toggle { position: relative; flex: none; width: 32px; height: 19px; }\n.toggle input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: default; }\n.toggle span { position: absolute; inset: 0; border-radius: 99px; background: var(--track); box-shadow: inset 0 0 0 .5px var(--line); transition: background .2s; }\n.toggle span::after {\n  content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;\n  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.3, .7, .4, 1.2);\n}\n.toggle input:checked + span { background: var(--accent); }\n.toggle input:checked + span::after { transform: translateX(13px); }\n\n.tag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; white-space: nowrap; background: var(--track); color: var(--text2); }\n.tag.is-blue { background: var(--accent-soft); color: var(--accent); }\n.tag.is-orange { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }\n\n/* ── 목록 카드 (시스템 설정처럼) ─────────────────────── */\n.caption { display: flex; align-items: center; gap: 6px; margin: 18px 4px 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\n.caption:first-child { margin-top: 0; }\n.caption .fill + * { font-weight: 500; }\n.card { border-radius: 10px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\n.card > .cell { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 9px 12px; }\n.card > .cell + .cell::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--line); }\n.card > .cell.is-col { flex-direction: column; align-items: stretch; gap: 6px; }\n.cell-label { flex: 1; min-width: 0; }\n.cell-label b { display: block; font-weight: 500; }\n.cell-label small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--text2); }\n.aside { margin: 6px 4px 0; font-size: 11.5px; line-height: 1.45; color: var(--text2); }\n.aside code { padding: 0 4px; border-radius: 4px; background: var(--track); font: 11px var(--mono); }\n\n/* ── 스튜디오 ─────────────────────────────────────── */\n.studio { width: min(1180px, calc(100vw - 32px)); height: min(820px, calc(100vh - 32px)); }\n.studio .window-body { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(380px, 460px); }\n.stage { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--stage); border-right: .5px solid var(--line-strong); }\n.canvas { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden; }\n.canvas img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 .5px var(--line); cursor: zoom-in; }\n.empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 280px; text-align: center; color: var(--text3); }\n.empty-state svg { width: 44px; height: 44px; opacity: .6; }\n.empty-state b { font-size: 14px; font-weight: 600; color: var(--text2); }\n.busy {\n  position: absolute; inset: 0; display: grid; place-items: center;\n  background: color-mix(in srgb, var(--stage) 55%, transparent);\n  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);\n}\n.busy-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 220px; padding: 18px 22px; border-radius: 14px; background: var(--win); box-shadow: var(--shadow); }\n.spinner { position: relative; width: 22px; height: 22px; }\n.spinner i { position: absolute; left: 10px; top: 1px; width: 2.2px; height: 6px; border-radius: 2px; background: var(--text2); transform-origin: 1.1px 10px; animation: tick 1s linear infinite; }\n@keyframes tick { from { opacity: 1; } to { opacity: .15; } }\n.strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; overflow-x: auto; background: var(--bar); border-top: .5px solid var(--line); }\n.thumb { position: relative; flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; background: var(--track); box-shadow: 0 0 0 .5px var(--line); cursor: default; }\n.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }\n.thumb.is-on { box-shadow: 0 0 0 2px var(--accent); }\n.pin { position: absolute; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }\n.thumb .pin { right: 2px; bottom: 2px; width: 12px; height: 12px; }\n.thumb .pin svg { width: 8px; height: 8px; }\n.strip-tools { display: flex; gap: 2px; margin-left: auto; }\n\n.panel { display: flex; flex-direction: column; min-height: 0; background: var(--win); }\n.panel-scroll { flex: 1; padding: 14px 16px 24px; }\n.panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\n\n.block { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 12px; }\n.block + .block { border-top: .5px solid var(--line); }\n.block-head { display: flex; align-items: center; gap: 7px; min-height: 22px; }\n.block-name { font-size: 13px; font-weight: 600; }\n.swatch { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }\n.block-head .tokens { margin-left: auto; font-variant-numeric: tabular-nums; }\n.sublabel { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\n.sublabel .dim { font-weight: 400; }\n.block.is-off > :not(.block-head) { display: none; }\n.block.is-off .block-name { color: var(--text3); }\n.layer-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text2); }\n.layer-hint svg { width: 11px; height: 11px; }\n\n.hints { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }\n.hint { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\n.hint svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--accent); }\n.hint.is-warn svg { color: var(--orange); }\n.hint.is-error svg { color: var(--red); }\n.hint code { font: 11px var(--mono); }\n\ndetails > summary { list-style: none; cursor: default; }\ndetails > summary::-webkit-details-marker { display: none; }\ndetails > summary svg { width: 10px; height: 10px; transition: transform .15s; }\ndetails[open] > summary svg { transform: rotate(90deg); }\ndetails.more > summary { margin-top: 18px; }\ndetails.payload { margin-top: 12px; }\ndetails.payload > summary { display: flex; align-items: center; gap: 4px; padding: 4px; font-size: 11px; font-weight: 600; color: var(--text2); }\ndetails.payload pre {\n  max-height: 320px; overflow: auto; margin: 4px 0 0; padding: 10px 12px; border-radius: 8px;\n  white-space: pre-wrap; word-break: break-word; font: 11px/1.5 var(--mono);\n  background: var(--card); box-shadow: 0 0 0 .5px var(--line);\n}\ndetails.payload pre .key { color: var(--purple); }\n\n.gauge { display: flex; flex-direction: column; gap: 4px; }\n.gauge-bar { display: flex; height: 6px; overflow: hidden; border-radius: 99px; background: var(--track); }\n.gauge-bar i { display: block; height: 100%; background: var(--c); }\n.gauge-bar i + i { box-shadow: -1px 0 0 var(--win-solid); }\n.gauge-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }\n.gauge-legend span { display: inline-flex; align-items: center; gap: 4px; }\n.gauge-legend span::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--c); }\n.gauge-legend .gauge-total { margin-left: auto; font-weight: 600; color: var(--text); }\n.gauge.is-over .gauge-total { color: var(--red); }\n.k-style { --c: var(--purple); } .k-scene { --c: var(--accent); }\n.k-0 { --c: var(--orange); } .k-1 { --c: var(--green); } .k-2 { --c: var(--pink); } .k-3 { --c: var(--teal); } .k-4 { --c: var(--yellow); } .k-5 { --c: #8e8e93; }\n\n/* ── 팝오버 ──────────────────────────────────────── */\n.popover {\n  position: fixed; z-index: 5; min-width: 200px; max-width: 320px; max-height: 60vh; overflow: auto; padding: 5px;\n  pointer-events: auto; border-radius: 9px; background: var(--win); box-shadow: var(--shadow);\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\n  animation: fade-in .1s;\n}\n.popover > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; padding: 4px 10px; border: 0; border-radius: 5px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\n.popover > button small { display: block; font-size: 11px; color: var(--text2); }\n.popover > button:hover { background: var(--accent); color: #fff; }\n.popover > button:hover small { color: rgba(255, 255, 255, .8); }\n.popover hr { margin: 4px 8px; border: 0; border-top: .5px solid var(--line-strong); }\n.popover-head { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text2); }\n.popover-ask { min-width: 300px; }\n.popover-ask .line { padding: 4px 6px 6px; }\n.popover-ask .input { flex: 1; min-width: 0; }\n.popover-ask .button { flex: none; padding: 0 12px; }\n\n/* ── 설정 ─────────────────────────────────────────── */\n.settings { width: min(860px, calc(100vw - 32px)); height: min(640px, calc(100vh - 32px)); }\n.settings .window-body { display: grid; grid-template-columns: 210px 1fr; }\n.settings-side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: .5px solid var(--line-strong); }\n.settings-side .chrome { grid-template-columns: auto 1fr; background: transparent; border: 0; }\n.settings-nav { display: flex; flex-direction: column; gap: 1px; padding: 4px 10px 12px; }\n.settings-nav button { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\n.settings-nav button:hover { background: var(--hover); }\n.settings-nav button.is-on { background: var(--accent); color: #fff; }\n.nav-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: #fff; }\n.nav-icon svg { width: 12px; height: 12px; }\n.settings-main { display: flex; flex-direction: column; min-height: 0; }\n.settings-main .chrome { grid-template-columns: auto 1fr auto; }\n.settings-main .chrome-c { text-align: left; }\n.settings-main .chrome-c b { font-size: 15px; font-weight: 700; }\n.settings-pane { flex: 1; padding: 6px 24px 28px; }\n.ok-text { color: var(--green); }\n.warn-text { color: var(--orange); }\n.bad-text { color: var(--red); }\n.people { display: flex; flex-direction: column; }\n.people button { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 0; background: transparent; text-align: left; cursor: default; }\n.people button + button::before { content: ''; position: absolute; top: 0; left: 46px; right: 0; border-top: .5px solid var(--line); }\n.people button:hover { background: var(--hover); }\n.people button:first-child { border-radius: 10px 10px 0 0; }\n.people button:last-child { border-radius: 0 0 10px 10px; }\n.people .who { flex: 1; min-width: 0; }\n.people .who b { display: block; font-weight: 500; }\n.people .who small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; color: var(--text2); }\n.avatar { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }\n.chev { flex: none; width: 8px; height: 13px; color: var(--text3); }\n\n/* ── 알림 ─────────────────────────────────────────── */\n.notices { position: fixed; top: 14px; right: 14px; z-index: 10; display: flex; flex-direction: column; gap: 8px; width: min(356px, calc(100vw - 28px)); pointer-events: none; }\n.notice {\n  display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 16px; pointer-events: auto;\n  background: var(--win); box-shadow: var(--shadow);\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\n  animation: slide-in .32s cubic-bezier(.2, .9, .3, 1.1);\n}\n.notice.is-leaving { animation: slide-out .2s ease forwards; }\n@keyframes slide-in { from { opacity: 0; transform: translateX(30px); } }\n@keyframes slide-out { to { opacity: 0; transform: translateX(30px); } }\n.notice-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #fff; background: linear-gradient(180deg, #2c9bff, #047cff); }\n.notice-icon svg { width: 18px; height: 18px; }\n.notice-icon.is-err { background: linear-gradient(135deg, #ff6a5c, #ff3b30); }\n.notice-icon.is-ok { background: linear-gradient(135deg, #5ee07a, #28c840); }\n.notice-text { flex: 1; min-width: 0; }\n.notice-text b { display: block; font-size: 13px; font-weight: 600; }\n.notice-text p { margin: 1px 0 0; font-size: 12.5px; color: var(--text2); word-break: break-word; }\n.notice-acts { display: flex; gap: 6px; margin-top: 8px; }\n.notice-progress { height: 3px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }\n.notice-progress i { display: block; width: 40%; height: 100%; border-radius: 99px; background: var(--accent); animation: sweep 1.2s ease-in-out infinite; }\n@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }\n.notice-x { margin: -4px -4px 0 0; opacity: 0; transition: opacity .15s; }\n.notice:hover .notice-x { opacity: 1; }\n\n.fullview { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; background: rgba(0, 0, 0, .82); cursor: zoom-out; animation: fade-in .15s; }\n.fullview img { max-width: 94vw; max-height: 94vh; border-radius: 6px; }\n\n/* ── 갤러리 ─────────────────────────────────────── */\n.gallery { width: min(1100px, calc(100vw - 32px)); height: min(780px, calc(100vh - 32px)); }\n.gallery .window-body { display: flex; flex-direction: column; }\n.wall { flex: 1; min-height: 0; padding: 6px 18px 24px; }\n.wall-day { position: sticky; top: 0; z-index: 1; padding: 12px 2px 8px; font-size: 13px; font-weight: 700; background: linear-gradient(var(--win-solid) 70%, transparent); }\n.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }\n.tile { position: relative; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--track); cursor: default; }\n.tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }\n.tile:hover img { transform: scale(1.025); }\n.tile:focus-visible { outline: 3px solid var(--ring); }\n.tile .pin { right: 5px; bottom: 5px; width: 16px; height: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }\n.tile .pin svg { width: 9px; height: 9px; }\n.wall-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: var(--text3); }\n.wall-empty svg { width: 46px; height: 46px; opacity: .55; }\n.wall-empty b { font-size: 14px; color: var(--text2); }\n.look { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; }\n.look-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 16px 52px; overflow: hidden; background: var(--stage); border-right: .5px solid var(--line-strong); }\n.look-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); cursor: zoom-in; }\n.look-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; background: var(--win); box-shadow: var(--ctl); }\n.look-nav.is-prev { left: 12px; }\n.look-nav.is-next { right: 12px; }\n.look-nav:disabled { opacity: .3; }\n.look-side { min-height: 0; padding: 12px 16px 20px; }\n.look-prompt { margin: 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\n\n/* ── 오류 자세히 ─────────────────────────────────── */\n.errors { width: min(720px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px)); }\n.errors .window-body { display: flex; flex-direction: column; }\n.errors pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); }\n.errors .errors-text { flex: 1; min-height: 0; padding: 14px 16px; }\n.errors .errors-foot { padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\n\n/* ── 좁은 화면: 꽉 채운 시트 ──────────────────────── */\n@media (max-width: 760px) {\n  .window { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; }\n  .chrome { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 10px; }\n  .chrome-c { text-align: left; }\n  .chrome-c small { display: none; }\n  .chrome-r .dropdown { max-width: 116px; }\n  .traffic { margin-right: 0; }\n  .studio .window-body { grid-template-columns: 1fr; grid-template-rows: minmax(220px, 42%) 1fr; }\n  .stage { border-right: 0; border-bottom: .5px solid var(--line-strong); }\n  .panel-scroll { padding: 12px 12px 20px; }\n  .block-head .dim.small, .keys { display: none; }\n  .settings .window-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }\n  .settings-side { border-right: 0; border-bottom: .5px solid var(--line-strong); }\n  .settings-side .chrome { display: none; }\n  .settings-nav { flex-direction: row; overflow-x: auto; padding: 8px; }\n  .settings-nav button { flex: none; }\n  .settings-pane { padding: 6px 14px 24px; }\n  .look { grid-template-columns: 1fr; grid-template-rows: 55% 1fr; }\n  .look-stage { padding: 10px 44px; border-right: 0; border-bottom: .5px solid var(--line-strong); }\n  .wall { padding: 4px 8px 16px; }\n  .wall-grid { grid-template-columns: repeat(3, 1fr); gap: 2px; }\n}\n";
+const SHELL_CSS = "/* 크랙 페인터 · 창과 컨트롤 (Shadow DOM 안). macOS 느낌. */\r\n:host { all: initial; }\r\n\r\n/* ── 색과 글꼴 ───────────────────────────────────────── */\r\n.shell {\r\n  --font: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", \"Pretendard Variable\", Pretendard, \"Noto Sans KR\", system-ui, sans-serif;\r\n  --mono: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace;\r\n  --accent: #007aff; --accent-soft: rgba(0, 122, 255, .14); --ring: rgba(0, 122, 255, .38);\r\n  --text: #1d1d1f; --text2: #6e6e73; --text3: #a1a1a6;\r\n  --win: rgba(246, 246, 248, .92); --win-solid: #f6f6f8;\r\n  --bar: rgba(236, 236, 240, .78); --side: rgba(232, 232, 237, .72); --stage: #e9e9ee;\r\n  --card: #fff; --field: #fff; --btn: #fff; --btn-hover: #f4f4f6;\r\n  --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .16);\r\n  --track: rgba(0, 0, 0, .065); --hover: rgba(0, 0, 0, .045);\r\n  --shadow: 0 0 0 .5px rgba(0, 0, 0, .22), 0 24px 70px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .12);\r\n  --ctl: 0 .5px 1.5px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .08);\r\n  --red: #ff3b30; --orange: #ff9500; --green: #28cd41; --yellow: #ffcc00; --purple: #af52de; --teal: #30b0c7; --pink: #ff2d55;\r\n  font: 13px/1.38 var(--font);\r\n  letter-spacing: -.003em;\r\n  color: var(--text);\r\n  -webkit-font-smoothing: antialiased;\r\n}\r\n.shell.dark {\r\n  --accent: #0a84ff; --accent-soft: rgba(10, 132, 255, .22); --ring: rgba(10, 132, 255, .5);\r\n  --text: #f5f5f7; --text2: #a1a1a6; --text3: #6e6e73;\r\n  --win: rgba(36, 36, 40, .9); --win-solid: #242428;\r\n  --bar: rgba(44, 44, 48, .82); --side: rgba(40, 40, 44, .7); --stage: #1b1b1e;\r\n  --card: rgba(255, 255, 255, .055); --field: rgba(255, 255, 255, .07); --btn: rgba(255, 255, 255, .12); --btn-hover: rgba(255, 255, 255, .17);\r\n  --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .16);\r\n  --track: rgba(255, 255, 255, .09); --hover: rgba(255, 255, 255, .06);\r\n  --shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 0 0 1px rgba(0, 0, 0, .6), 0 24px 70px rgba(0, 0, 0, .55);\r\n  --ctl: 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 1px rgba(0, 0, 0, .3);\r\n  --red: #ff453a; --orange: #ff9f0a; --green: #32d74b; --yellow: #ffd60a; --purple: #bf5af2; --teal: #40c8e0; --pink: #ff375f;\r\n}\r\n*, *::before, *::after { box-sizing: border-box; }\r\nbutton, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }\r\nsvg { display: block; }\r\n.hide { display: none !important; }\r\n.dim { color: var(--text2); }\r\n.small { font-size: 11px; }\r\n.fill { flex: 1; }\r\n.line { display: flex; align-items: center; gap: 8px; }\r\n.scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }\r\n.scroll::-webkit-scrollbar { width: 10px; height: 10px; }\r\n.scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--line-strong); background-clip: content-box; }\r\n@keyframes appear { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }\r\n@keyframes fade-in { from { opacity: 0; } }\r\n\r\n/* ── 창 ─────────────────────────────────────────────── */\r\n.stage-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }\r\n.scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(0, 0, 0, .18); animation: fade-in .18s ease; }\r\n.shell.dark .scrim { background: rgba(0, 0, 0, .35); }\r\n.window {\r\n  position: fixed; display: flex; flex-direction: column; min-width: 320px; min-height: 240px;\r\n  pointer-events: auto; overflow: hidden; border-radius: 12px;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);\r\n  animation: appear .22s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.window.is-zoomed { inset: 12px !important; width: auto !important; height: auto !important; }\r\n.window-body { flex: 1; min-height: 0; }\r\n\r\n.chrome {\r\n  flex: none; height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;\r\n  padding: 0 14px 0 16px; background: var(--bar); border-bottom: .5px solid var(--line-strong);\r\n  user-select: none; cursor: default; touch-action: none;\r\n}\r\n.chrome-l, .chrome-r { display: flex; align-items: center; gap: 8px; min-width: 0; }\r\n.chrome-r { justify-content: flex-end; }\r\n.chrome-r .dropdown { max-width: 170px; }\r\n.chrome-c { min-width: 0; text-align: center; }\r\n.chrome-c b, .chrome-c small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\r\n.chrome-c b { font-size: 13px; font-weight: 600; }\r\n.chrome-c small { margin-top: 1px; font-size: 11px; color: var(--text2); }\r\n.traffic { display: flex; gap: 8px; margin-right: 6px; }\r\n.traffic i { width: 12px; height: 12px; border-radius: 50%; border: .5px solid rgba(0, 0, 0, .18); cursor: pointer; }\r\n.traffic .t-close { background: #ff5f57; }\r\n.traffic .t-zoom { background: #28c840; }\r\n.traffic i:hover { filter: brightness(.92); }\r\n.traffic .t-off { background: var(--track); cursor: default; }\r\n\r\n/* ── 버튼 ─────────────────────────────────────────── */\r\n.button {\r\n  display: inline-flex; align-items: center; justify-content: center; gap: 5px;\r\n  height: 24px; padding: 0 10px; border: 0; border-radius: 6px;\r\n  background: var(--btn); box-shadow: var(--ctl);\r\n  font-size: 13px; font-weight: 500; white-space: nowrap; cursor: default;\r\n}\r\na.button { color: inherit; text-decoration: none; }\r\n.button:hover { background: var(--btn-hover); }\r\n.button:active { filter: brightness(.94); }\r\n.button:disabled { opacity: .45; pointer-events: none; }\r\n.button svg { width: 14px; height: 14px; }\r\n.button.is-primary {\r\n  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));\r\n  box-shadow: 0 .5px 1px rgba(0, 0, 0, .25), inset 0 .5px 0 rgba(255, 255, 255, .25);\r\n}\r\n.button.is-primary:hover { background: var(--accent); }\r\n.button.is-danger { color: var(--red); }\r\n.button.is-ghost { background: transparent; box-shadow: none; }\r\n.button.is-ghost:hover { background: var(--hover); }\r\n.button.is-large { height: 28px; padding: 0 14px; border-radius: 7px; }\r\n.button.is-armed, .iconbutton.is-armed { width: auto; gap: 4px; padding: 0 8px; background: var(--red) !important; color: #fff !important; font-size: 12px; font-weight: 600; }\r\n.iconbutton.is-armed svg { width: 13px; height: 13px; }\r\n.iconbutton {\r\n  display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;\r\n  background: transparent; color: var(--text2); cursor: default;\r\n}\r\n.iconbutton:hover { background: var(--hover); color: var(--text); }\r\n.iconbutton svg { width: 16px; height: 16px; }\r\n.iconbutton.is-small { width: 22px; height: 22px; }\r\n.iconbutton.is-small svg { width: 13px; height: 13px; }\r\n.keys { margin-left: 2px; font-size: 11px; opacity: .75; }\r\n\r\n/* ── 입력 ─────────────────────────────────────────── */\r\n.input, .textarea, .dropdown {\r\n  width: 100%; min-height: 24px; padding: 4px 8px; border: 0; outline: 0; border-radius: 6px;\r\n  background: var(--field); box-shadow: var(--ctl); transition: box-shadow .12s;\r\n}\r\n.input:focus, .textarea:focus, .dropdown:focus { box-shadow: 0 0 0 .5px var(--accent), 0 0 0 3.5px var(--ring); }\r\n.input::placeholder, .textarea::placeholder { color: var(--text3); }\r\n.textarea { display: block; min-height: 54px; padding: 6px 8px; resize: vertical; font: 12.5px/1.45 var(--font); }\r\n.textarea.is-short { min-height: 38px; }\r\n.is-mono.textarea, .is-mono.input { font-family: var(--mono); font-size: 12px; }\r\n.input.is-num { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }\r\n.dropdown {\r\n  height: 24px; min-height: 0; padding-right: 26px; appearance: none; -webkit-appearance: none; cursor: default;\r\n  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.5 4 1.5l3 3M1 7.5l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");\r\n  background-repeat: no-repeat; background-position: right 8px center;\r\n}\r\n.shell.dark .dropdown option { background: #2c2c30; }\r\n\r\n.segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--track); }\r\n.segmented button {\r\n  height: 20px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent;\r\n  font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--text); cursor: default;\r\n}\r\n.segmented button.is-on { background: var(--btn); box-shadow: var(--ctl); }\r\n.shell.dark .segmented button.is-on { background: rgba(255, 255, 255, .2); }\r\n.segmented.is-small button { height: 18px; padding: 0 7px; font-size: 11px; }\r\n\r\n.toggle { position: relative; flex: none; width: 32px; height: 19px; }\r\n.toggle input { position: absolute; inset: 0; z-index: 1; margin: 0; opacity: 0; cursor: default; }\r\n.toggle span { position: absolute; inset: 0; border-radius: 99px; background: var(--track); box-shadow: inset 0 0 0 .5px var(--line); transition: background .2s; }\r\n.toggle span::after {\r\n  content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;\r\n  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.3, .7, .4, 1.2);\r\n}\r\n.toggle input:checked + span { background: var(--accent); }\r\n.toggle input:checked + span::after { transform: translateX(13px); }\r\n\r\n.tag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; white-space: nowrap; background: var(--track); color: var(--text2); }\r\n.tag.is-blue { background: var(--accent-soft); color: var(--accent); }\r\n.tag.is-orange { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }\r\n\r\n/* ── 목록 카드 (시스템 설정처럼) ─────────────────────── */\r\n.caption { display: flex; align-items: center; gap: 6px; margin: 18px 4px 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.caption:first-child { margin-top: 0; }\r\n.caption .fill + * { font-weight: 500; }\r\n.card { border-radius: 10px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.card > .cell { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 9px 12px; }\r\n.card > .cell + .cell::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--line); }\r\n.card > .cell.is-col { flex-direction: column; align-items: stretch; gap: 6px; }\r\n.cell-label { flex: 1; min-width: 0; }\r\n.cell-label b { display: block; font-weight: 500; }\r\n.cell-label small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--text2); }\r\n.aside { margin: 6px 4px 0; font-size: 11.5px; line-height: 1.45; color: var(--text2); }\r\n.aside code { padding: 0 4px; border-radius: 4px; background: var(--track); font: 11px var(--mono); }\r\n\r\n/* ── 스튜디오 ─────────────────────────────────────── */\r\n.studio { width: min(1180px, calc(100vw - 32px)); height: min(820px, calc(100vh - 32px)); }\r\n.studio .window-body { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(380px, 460px); }\r\n.stage { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.canvas { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden; }\r\n.canvas img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 .5px var(--line); cursor: zoom-in; }\r\n.empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 280px; text-align: center; color: var(--text3); }\r\n.empty-state svg { width: 44px; height: 44px; opacity: .6; }\r\n.empty-state b { font-size: 14px; font-weight: 600; color: var(--text2); }\r\n.busy {\r\n  position: absolute; inset: 0; display: grid; place-items: center;\r\n  background: color-mix(in srgb, var(--stage) 55%, transparent);\r\n  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);\r\n}\r\n.busy-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 220px; padding: 18px 22px; border-radius: 14px; background: var(--win); box-shadow: var(--shadow); }\r\n.spinner { position: relative; width: 22px; height: 22px; }\r\n.spinner i { position: absolute; left: 10px; top: 1px; width: 2.2px; height: 6px; border-radius: 2px; background: var(--text2); transform-origin: 1.1px 10px; animation: tick 1s linear infinite; }\r\n@keyframes tick { from { opacity: 1; } to { opacity: .15; } }\r\n.strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; overflow-x: auto; background: var(--bar); border-top: .5px solid var(--line); }\r\n.thumb { position: relative; flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; background: var(--track); box-shadow: 0 0 0 .5px var(--line); cursor: default; }\r\n.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }\r\n.thumb.is-on { box-shadow: 0 0 0 2px var(--accent); }\r\n.pin { position: absolute; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }\r\n.thumb .pin { right: 2px; bottom: 2px; width: 12px; height: 12px; }\r\n.thumb .pin svg { width: 8px; height: 8px; }\r\n.strip-tools { display: flex; gap: 2px; margin-left: auto; }\r\n\r\n.panel { display: flex; flex-direction: column; min-height: 0; background: var(--win); }\r\n.panel-scroll { flex: 1; padding: 14px 16px 24px; }\r\n.panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n.block { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 12px; }\r\n.block + .block { border-top: .5px solid var(--line); }\r\n.block-head { display: flex; align-items: center; gap: 7px; min-height: 22px; }\r\n.block-name { font-size: 13px; font-weight: 600; }\r\n.swatch { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }\r\n.block-head .tokens { margin-left: auto; font-variant-numeric: tabular-nums; }\r\n.sublabel { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.sublabel .dim { font-weight: 400; }\r\n.block.is-off > :not(.block-head) { display: none; }\r\n.block.is-off .block-name { color: var(--text3); }\r\n.layer-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text2); }\r\n.layer-hint svg { width: 11px; height: 11px; }\r\n\r\n.hints { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }\r\n.hint { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n.hint svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--accent); }\r\n.hint.is-warn svg { color: var(--orange); }\r\n.hint.is-error svg { color: var(--red); }\r\n.hint code { font: 11px var(--mono); }\r\n\r\ndetails > summary { list-style: none; cursor: default; }\r\ndetails > summary::-webkit-details-marker { display: none; }\r\ndetails > summary svg { width: 10px; height: 10px; transition: transform .15s; }\r\ndetails[open] > summary svg { transform: rotate(90deg); }\r\ndetails.more > summary { margin-top: 18px; }\r\ndetails.payload { margin-top: 12px; }\r\ndetails.payload > summary { display: flex; align-items: center; gap: 4px; padding: 4px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\ndetails.payload pre {\r\n  max-height: 320px; overflow: auto; margin: 4px 0 0; padding: 10px 12px; border-radius: 8px;\r\n  white-space: pre-wrap; word-break: break-word; font: 11px/1.5 var(--mono);\r\n  background: var(--card); box-shadow: 0 0 0 .5px var(--line);\r\n}\r\ndetails.payload pre .key { color: var(--purple); }\r\n\r\n.gauge { display: flex; flex-direction: column; gap: 4px; }\r\n.gauge-bar { display: flex; height: 6px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.gauge-bar i { display: block; height: 100%; background: var(--c); }\r\n.gauge-bar i + i { box-shadow: -1px 0 0 var(--win-solid); }\r\n.gauge-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }\r\n.gauge-legend span { display: inline-flex; align-items: center; gap: 4px; }\r\n.gauge-legend span::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--c); }\r\n.gauge-legend .gauge-total { margin-left: auto; font-weight: 600; color: var(--text); }\r\n.gauge.is-over .gauge-total { color: var(--red); }\r\n.k-style { --c: var(--purple); } .k-scene { --c: var(--accent); }\r\n.k-0 { --c: var(--orange); } .k-1 { --c: var(--green); } .k-2 { --c: var(--pink); } .k-3 { --c: var(--teal); } .k-4 { --c: var(--yellow); } .k-5 { --c: #8e8e93; }\r\n\r\n/* ── 팝오버 ──────────────────────────────────────── */\r\n.popover {\r\n  position: fixed; z-index: 5; min-width: 200px; max-width: 320px; max-height: 60vh; overflow: auto; padding: 5px;\r\n  pointer-events: auto; border-radius: 9px; background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: fade-in .1s;\r\n}\r\n.popover > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; padding: 4px 10px; border: 0; border-radius: 5px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\r\n.popover > button small { display: block; font-size: 11px; color: var(--text2); }\r\n.popover > button:hover { background: var(--accent); color: #fff; }\r\n.popover > button:hover small { color: rgba(255, 255, 255, .8); }\r\n.popover hr { margin: 4px 8px; border: 0; border-top: .5px solid var(--line-strong); }\r\n.popover-head { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text2); }\r\n.popover-ask { min-width: 300px; }\r\n.popover-ask .line { padding: 4px 6px 6px; }\r\n.popover-ask .input { flex: 1; min-width: 0; }\r\n.popover-ask .button { flex: none; padding: 0 12px; }\r\n\r\n/* ── 설정 ─────────────────────────────────────────── */\r\n.settings { width: min(860px, calc(100vw - 32px)); height: min(640px, calc(100vh - 32px)); }\r\n.settings .window-body { display: grid; grid-template-columns: 210px 1fr; }\r\n.settings-side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: .5px solid var(--line-strong); }\r\n.settings-side .chrome { grid-template-columns: auto 1fr; background: transparent; border: 0; }\r\n.settings-nav { display: flex; flex-direction: column; gap: 1px; padding: 4px 10px 12px; }\r\n.settings-nav button { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 13px; text-align: left; cursor: default; }\r\n.settings-nav button:hover { background: var(--hover); }\r\n.settings-nav button.is-on { background: var(--accent); color: #fff; }\r\n.nav-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: #fff; }\r\n.nav-icon svg { width: 12px; height: 12px; }\r\n.settings-main { display: flex; flex-direction: column; min-height: 0; }\r\n.settings-main .chrome { grid-template-columns: auto 1fr auto; }\r\n.settings-main .chrome-c { text-align: left; }\r\n.settings-main .chrome-c b { font-size: 15px; font-weight: 700; }\r\n.settings-pane { flex: 1; padding: 6px 24px 28px; }\r\n.ok-text { color: var(--green); }\r\n.warn-text { color: var(--orange); }\r\n.bad-text { color: var(--red); }\r\n.people { display: flex; flex-direction: column; }\r\n.people button { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 0; background: transparent; text-align: left; cursor: default; }\r\n.people button + button::before { content: ''; position: absolute; top: 0; left: 46px; right: 0; border-top: .5px solid var(--line); }\r\n.people button:hover { background: var(--hover); }\r\n.people button:first-child { border-radius: 10px 10px 0 0; }\r\n.people button:last-child { border-radius: 0 0 10px 10px; }\r\n.people .who { flex: 1; min-width: 0; }\r\n.people .who b { display: block; font-weight: 500; }\r\n.people .who small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; color: var(--text2); }\r\n.avatar { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }\r\n.chev { flex: none; width: 8px; height: 13px; color: var(--text3); }\r\n\r\n/* ── 알림 ─────────────────────────────────────────── */\r\n.notices { position: fixed; top: 14px; right: 14px; z-index: 10; display: flex; flex-direction: column; gap: 8px; width: min(356px, calc(100vw - 28px)); pointer-events: none; }\r\n.notice {\r\n  display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 16px; pointer-events: auto;\r\n  background: var(--win); box-shadow: var(--shadow);\r\n  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);\r\n  animation: slide-in .32s cubic-bezier(.2, .9, .3, 1.1);\r\n}\r\n.notice.is-leaving { animation: slide-out .2s ease forwards; }\r\n@keyframes slide-in { from { opacity: 0; transform: translateX(30px); } }\r\n@keyframes slide-out { to { opacity: 0; transform: translateX(30px); } }\r\n.notice-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #fff; background: linear-gradient(180deg, #2c9bff, #047cff); }\r\n.notice-icon svg { width: 18px; height: 18px; }\r\n.notice-icon.is-err { background: linear-gradient(135deg, #ff6a5c, #ff3b30); }\r\n.notice-icon.is-ok { background: linear-gradient(135deg, #5ee07a, #28c840); }\r\n.notice-text { flex: 1; min-width: 0; }\r\n.notice-text b { display: block; font-size: 13px; font-weight: 600; }\r\n.notice-text p { margin: 1px 0 0; font-size: 12.5px; color: var(--text2); word-break: break-word; }\r\n.notice-acts { display: flex; gap: 6px; margin-top: 8px; }\r\n.notice-progress { height: 3px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }\r\n.notice-progress i { display: block; width: 40%; height: 100%; border-radius: 99px; background: var(--accent); animation: sweep 1.2s ease-in-out infinite; }\r\n@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }\r\n.notice-x { margin: -4px -4px 0 0; opacity: 0; transition: opacity .15s; }\r\n.notice:hover .notice-x { opacity: 1; }\r\n\r\n.fullview { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; background: rgba(0, 0, 0, .82); cursor: zoom-out; animation: fade-in .15s; }\r\n.fullview img { max-width: 94vw; max-height: 94vh; border-radius: 6px; }\r\n\r\n/* ── 갤러리 ─────────────────────────────────────── */\r\n.gallery { width: min(1100px, calc(100vw - 32px)); height: min(780px, calc(100vh - 32px)); }\r\n.gallery .window-body { display: flex; flex-direction: column; }\r\n.wall { flex: 1; min-height: 0; padding: 6px 18px 24px; }\r\n.wall-day { position: sticky; top: 0; z-index: 1; padding: 12px 2px 8px; font-size: 13px; font-weight: 700; background: linear-gradient(var(--win-solid) 70%, transparent); }\r\n.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }\r\n.tile { position: relative; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--track); cursor: default; }\r\n.tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }\r\n.tile:hover img { transform: scale(1.025); }\r\n.tile:focus-visible { outline: 3px solid var(--ring); }\r\n.tile .pin { right: 5px; bottom: 5px; width: 16px; height: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }\r\n.tile .pin svg { width: 9px; height: 9px; }\r\n.wall-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: var(--text3); }\r\n.wall-empty svg { width: 46px; height: 46px; opacity: .55; }\r\n.wall-empty b { font-size: 14px; color: var(--text2); }\r\n.look { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; }\r\n.look-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 16px 52px; overflow: hidden; background: var(--stage); border-right: .5px solid var(--line-strong); }\r\n.look-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); cursor: zoom-in; }\r\n.look-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; background: var(--win); box-shadow: var(--ctl); }\r\n.look-nav.is-prev { left: 12px; }\r\n.look-nav.is-next { right: 12px; }\r\n.look-nav:disabled { opacity: .3; }\r\n.look-side { min-height: 0; padding: 12px 16px 20px; }\r\n.look-prompt { margin: 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); background: var(--card); box-shadow: 0 0 0 .5px var(--line); }\r\n\r\n/* ── 오류 자세히 ─────────────────────────────────── */\r\n.errors { width: min(720px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px)); }\r\n.errors .window-body { display: flex; flex-direction: column; }\r\n.errors pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 var(--mono); }\r\n.errors .errors-text { flex: 1; min-height: 0; padding: 14px 16px; }\r\n.errors .errors-foot { padding: 10px 14px; background: var(--bar); border-top: .5px solid var(--line-strong); }\r\n\r\n/* ── 좁은 화면: 꽉 채운 시트 ──────────────────────── */\r\n@media (max-width: 760px) {\r\n  .window { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; }\r\n  .chrome { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 0 10px; }\r\n  .chrome-c { text-align: left; }\r\n  .chrome-c small { display: none; }\r\n  .chrome-r .dropdown { max-width: 116px; }\r\n  .traffic { margin-right: 0; }\r\n  .studio .window-body { grid-template-columns: 1fr; grid-template-rows: minmax(220px, 42%) 1fr; }\r\n  .stage { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .panel-scroll { padding: 12px 12px 20px; }\r\n  .block-head .dim.small, .keys { display: none; }\r\n  .settings .window-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }\r\n  .settings-side { border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .settings-side .chrome { display: none; }\r\n  .settings-nav { flex-direction: row; overflow-x: auto; padding: 8px; }\r\n  .settings-nav button { flex: none; }\r\n  .settings-pane { padding: 6px 14px 24px; }\r\n  .look { grid-template-columns: 1fr; grid-template-rows: 55% 1fr; }\r\n  .look-stage { padding: 10px 44px; border-right: 0; border-bottom: .5px solid var(--line-strong); }\r\n  .wall { padding: 4px 8px 16px; }\r\n  .wall-grid { grid-template-columns: repeat(3, 1fr); gap: 2px; }\r\n}\r\n";
 
-const PAGE_CSS = "/* 크랙 페인터 · 채팅 화면에 직접 붙는 것 (메시지 버튼, 채팅 속 삽화) */\n.kp-msg-btn {\n  all: unset; box-sizing: border-box;\n  display: inline-flex; align-items: center; justify-content: center;\n  width: 28px; height: 28px; border-radius: 8px;\n  color: currentColor; opacity: .62; cursor: pointer;\n  transition: opacity .15s, background-color .15s;\n}\n.kp-msg-btn:hover { opacity: 1; background-color: rgba(127, 127, 127, .14); }\n.kp-msg-btn svg { display: block; width: 18px; height: 18px; }\n.kp-msg-btn.kp-run { opacity: 1; color: #0a84ff; animation: kp-blink 1.2s ease-in-out infinite; }\n@keyframes kp-blink { 50% { opacity: .45; } }\n\n.kp-figure { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 100%; margin: 14px 0; }\n.kp-frame {\n  position: relative; display: inline-block; max-width: 100%; line-height: 0;\n  border-radius: 10px; overflow: hidden;\n  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 6px 22px rgba(0, 0, 0, .14);\n}\n.kp-frame img { display: block; max-width: 100%; max-height: 78vh; height: auto; cursor: zoom-in; }\n.kp-tools {\n  position: absolute; left: 50%; bottom: 10px; transform: translate(-50%, 6px);\n  display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px;\n  line-height: 1; white-space: nowrap; color: #fff;\n  font: 500 12px -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", Pretendard, system-ui, sans-serif;\n  background: rgba(30, 30, 32, .62);\n  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);\n  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 4px 16px rgba(0, 0, 0, .25);\n  opacity: 0; transition: opacity .16s, transform .16s;\n}\n.kp-figure:hover .kp-tools, .kp-figure:focus-within .kp-tools, .kp-figure.kp-tapped .kp-tools { opacity: 1; transform: translate(-50%, 0); }\n.kp-tools button {\n  all: unset; display: inline-flex; align-items: center; justify-content: center;\n  min-width: 28px; height: 26px; padding: 0 4px; border-radius: 7px; color: #fff; cursor: pointer;\n}\n.kp-tools button:hover { background: rgba(255, 255, 255, .16); }\n.kp-tools button:disabled { opacity: .35; pointer-events: none; }\n.kp-tools button.is-armed { gap: 4px; padding: 0 8px; background: #ff3b30; font-size: 12px; font-weight: 600; }\n.kp-tools svg { display: block; width: 15px; height: 15px; }\n.kp-tools button.is-armed svg { width: 13px; height: 13px; }\n.kp-count { padding: 0 4px; font-size: 11.5px; font-variant-numeric: tabular-nums; opacity: .9; }\n.kp-divider { width: .5px; height: 16px; margin: 0 3px; background: rgba(255, 255, 255, .25); }\n.kp-busy {\n  position: absolute; inset: 0; display: grid; place-items: center;\n  background: rgba(0, 0, 0, .28); color: #fff; line-height: 1.4;\n  font: 600 12px -apple-system, system-ui, sans-serif;\n}\nbody.kp-off .kp-figure, body.kp-off .kp-msg-btn { display: none !important; }\n";
+const PAGE_CSS = "/* 크랙 페인터 · 채팅 화면에 직접 붙는 것 (메시지 버튼, 채팅 속 삽화) */\r\n.kp-msg-btn {\r\n  all: unset; box-sizing: border-box;\r\n  display: inline-flex; align-items: center; justify-content: center;\r\n  width: 28px; height: 28px; border-radius: 8px;\r\n  color: currentColor; opacity: .62; cursor: pointer;\r\n  transition: opacity .15s, background-color .15s;\r\n}\r\n.kp-msg-btn:hover { opacity: 1; background-color: rgba(127, 127, 127, .14); }\r\n.kp-msg-btn svg { display: block; width: 18px; height: 18px; }\r\n.kp-msg-btn.kp-run { opacity: 1; color: #0a84ff; animation: kp-blink 1.2s ease-in-out infinite; }\r\n@keyframes kp-blink { 50% { opacity: .45; } }\r\n\r\n.kp-figure { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 100%; margin: 14px 0; }\r\n.kp-frame {\r\n  position: relative; display: inline-block; max-width: 100%; line-height: 0;\r\n  border-radius: 10px; overflow: hidden;\r\n  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 6px 22px rgba(0, 0, 0, .14);\r\n}\r\n.kp-frame img { display: block; max-width: 100%; max-height: 78vh; height: auto; cursor: zoom-in; }\r\n.kp-tools {\r\n  position: absolute; left: 50%; bottom: 10px; transform: translate(-50%, 6px);\r\n  display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px;\r\n  line-height: 1; white-space: nowrap; color: #fff;\r\n  font: 500 12px -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Apple SD Gothic Neo\", Pretendard, system-ui, sans-serif;\r\n  background: rgba(30, 30, 32, .62);\r\n  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);\r\n  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 4px 16px rgba(0, 0, 0, .25);\r\n  opacity: 0; transition: opacity .16s, transform .16s;\r\n}\r\n.kp-figure:hover .kp-tools, .kp-figure:focus-within .kp-tools, .kp-figure.kp-tapped .kp-tools { opacity: 1; transform: translate(-50%, 0); }\r\n.kp-tools button {\r\n  all: unset; display: inline-flex; align-items: center; justify-content: center;\r\n  min-width: 28px; height: 26px; padding: 0 4px; border-radius: 7px; color: #fff; cursor: pointer;\r\n}\r\n.kp-tools button:hover { background: rgba(255, 255, 255, .16); }\r\n.kp-tools button:disabled { opacity: .35; pointer-events: none; }\r\n.kp-tools button.is-armed { gap: 4px; padding: 0 8px; background: #ff3b30; font-size: 12px; font-weight: 600; }\r\n.kp-tools svg { display: block; width: 15px; height: 15px; }\r\n.kp-tools button.is-armed svg { width: 13px; height: 13px; }\r\n.kp-count { padding: 0 4px; font-size: 11.5px; font-variant-numeric: tabular-nums; opacity: .9; }\r\n.kp-divider { width: .5px; height: 16px; margin: 0 3px; background: rgba(255, 255, 255, .25); }\r\n.kp-busy {\r\n  position: absolute; inset: 0; display: grid; place-items: center;\r\n  background: rgba(0, 0, 0, .28); color: #fff; line-height: 1.4;\r\n  font: 600 12px -apple-system, system-ui, sans-serif;\r\n}\r\nbody.kp-off .kp-figure, body.kp-off .kp-msg-btn { display: none !important; }\r\n";
 
 // ── lib/tags.js ──
 // Tags — 쉼표 태그 문자열 다루기. DOM·네트워크를 쓰지 않아서 Node에서 바로 테스트한다.
@@ -454,6 +455,17 @@ const Plan = (() => {
         return state;
     }
 
+    const CAMERA_TAG = '2::portrait, candid shot,::';
+    const CAMERA_DROP = new Set(['portrait', 'candid shot', 'pov', 'snapshot', 'portrait, candid shot', 'portrait, candid shot,']);
+
+    /** 기본 카메라 모드면 장면 태그 맨 앞에 2::portrait, candid shot,:: 를 보장한다. */
+    function applyCamera(state, camera) {
+        if (camera === 'free' || !state?.scene) return state;
+        const rest = T.split(state.scene.tags).filter(t => !CAMERA_DROP.has(T.key(t)));
+        state.scene.tags = T.join([CAMERA_TAG, ...rest]);
+        return state;
+    }
+
     /** 코드펜스나 앞뒤 설명이 붙은 응답에서도 JSON을 꺼낸다. */
     function parse(reply) {
         const raw = String(reply || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -467,7 +479,7 @@ const Plan = (() => {
         }
     }
 
-    return { toState, clean, dress, parse };
+    return { toState, clean, applyCamera, dress, parse, CAMERA_TAG };
 })();
 
 
@@ -736,7 +748,7 @@ const Nai = (() => {
 const Http = (() => {
     'use strict';
 
-    const SERVICES = [[/novelai\.net/, 'NovelAI'], [/googleapis\.com/, 'Gemini'], [/deepseek\.com/, 'DeepSeek']];
+    const SERVICES = [[/novelai\.net/, 'NovelAI'], [/googleapis\.com/, 'Gemini'], [/anthropic\.com/, 'Claude'], [/deepseek\.com/, 'DeepSeek']];
     const serviceOf = url => (SERVICES.find(([re]) => re.test(String(url || ''))) || [null, '서버'])[1];
 
     const STATUS_WORDS = {
@@ -759,6 +771,8 @@ const Http = (() => {
         if (service === 'Gemini' && (status === 403 || /API key not valid|API_KEY_INVALID|api key/i.test(detail))) {
             return { text: 'Gemini 키가 올바르지 않아. NovelAI 토큰(pst-…)이 아니라 Google AI Studio에서 받은 AIza… 키를 넣어야 해.', pane: 'api' };
         }
+        if (service === 'Claude' && status === 401) return { text: 'Claude 키가 올바르지 않아. Anthropic 콘솔에서 받은 sk-ant-… 키를 넣어줘.', pane: 'api' };
+        if (service === 'Claude' && status === 400 && /credit balance/i.test(detail)) return { text: 'Claude API 크레딧 잔액이 부족해. Anthropic 콘솔에서 크레딧을 충전해줘.' };
         if (service === 'DeepSeek' && status === 401) return { text: 'DeepSeek 키가 올바르지 않아.', pane: 'api' };
         if (service === 'NovelAI') {
             if (status === 401) return { text: 'NovelAI 토큰이 틀렸거나 만료됐어. NovelAI 설정에서 새 토큰을 받아 넣어줘.', pane: 'api' };
@@ -833,7 +847,7 @@ const Http = (() => {
 
 
 // ── net/analyst.js ──
-// Analyst — 채팅 답변을 읽고 그릴 장면을 JSON으로 받아 온다 (Gemini / DeepSeek).
+// Analyst — 채팅 답변을 읽고 그릴 장면을 JSON으로 받아 온다 (Gemini / Claude / DeepSeek).
 // AI 몫은 장면과 인물별 행동뿐이다. 작가·화풍·퀄리티는 사용자가 정하고, 섞여 와도 Compose가 걸러 낸다.
 const Analyst = (() => {
     'use strict';
@@ -847,6 +861,14 @@ const Analyst = (() => {
         ['gemini-3.1-flash-lite', 'Gemini 3.1 Flash-Lite'],
         ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro (Preview)'],
         ['gemini-3-flash-preview', 'Gemini 3 Flash (Preview)']
+    ]);
+    const CLAUDE_MODELS = Object.freeze([
+        ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+        ['claude-haiku-5-5', 'Claude Haiku 5.5'],
+        ['claude-opus-5-5', 'Claude Opus 5.5'],
+        ['claude-sonnet-4-6', 'Claude Sonnet 4.6'],
+        ['claude-haiku-4-5', 'Claude Haiku 4.5'],
+        ['claude-opus-4-6', 'Claude Opus 4.6']
     ]);
     const DEEPSEEK_MODELS = Object.freeze([
         ['deepseek-v4-flash', 'DeepSeek V4 Flash'],
@@ -912,15 +934,14 @@ ${v5
         return `[인원 · 가장 먼저 지킬 것] characters 는 ${n}명까지. 중요한 인물부터 순서대로 넣는다.${who}`;
     }
 
-    // 카메라 기본값: 유저(1인칭 화자)가 자기 눈높이에서 몰래 찍은 스냅사진처럼.
+    // 카메라 기본값: 2::portrait, candid shot,:: 중심의 자연스러운 인물 스냅.
     function cameraRule(camera) {
         if (camera === 'free') return '';
         return `[카메라 · 기본]
-- 이 그림은 유저(1인칭 화자)의 눈높이에서 찍힌 스냅사진 한 장이다. scene.composition 맨 앞에 pov, candid shot, snapshot 을 넣는다.
-- 인물은 카메라를 모르는 듯 자연스러운 순간으로 잡는다. 포즈를 잡거나 정면으로 서 있는 증명사진, 전신 컷은 피한다.
+- scene.composition 맨 앞에 반드시 2::portrait, candid shot,:: 를 그대로 넣는다 (pov, snapshot 은 넣지 않는다).
+- 인물은 카메라를 의식하지 않는 자연스러운 순간으로 잡는다. 포즈를 잡거나 정면으로 서 있는 증명사진, 전신 컷은 피한다.
 - looking at viewer 는 원문에서 인물이 유저를 보고 있을 때만 쓴다. 아니면 하던 동작과 시선을 그대로 둔다.
-- 거리와 각도는 유저가 실제로 있는 자리를 기준으로 정한다 (마주 앉음 → 정면 가까이, 옆에 누움 → from side 가까이, 올려다봄 → from below).
-- 그 순간 원문에서 유저의 손이나 팔이 화면에 들어온다면 composition 에 pov hands 를 넣는다. 유저의 얼굴과 몸은 그리지 않는다.`;
+- 거리와 각도는 장면에 맞게 정한다 (마주 앉음 → 정면 가까이, 옆에 누움 → from side 가까이, 올려다봄 → from below).`;
     }
 
     function user({ characters, note, context, paragraphs, fixedParagraph, request, people, focus, camera }) {
@@ -995,6 +1016,59 @@ ${v5
         return reply;
     }
 
+    // ── Claude ──────────────────────────────────────────
+    async function claude({ key, model, thinking, sys, prompt, signal }) {
+        if (!key) throw Object.assign(new Error('Claude 키가 없어. 설정 → 연결에서 넣어줘.'), { code: 'NO_KEY', pane: 'api' });
+        const body = {
+            model,
+            max_tokens: 2500,
+            system: sys,
+            messages: [{ role: 'user', content: prompt }]
+        };
+        if (thinking === 'normal' || thinking === 'deep') {
+            const budget = thinking === 'deep' ? 4096 : 1536;
+            body.thinking = { type: 'enabled', budget_tokens: budget };
+            body.max_tokens = budget + 2500;
+        } else {
+            body.temperature = 0.3;
+        }
+        const post = () => Http.send({
+            method: 'POST',
+            url: 'https://api.anthropic.com/v1/messages',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01',
+                'anthropic-dangerous-direct-browser-access': 'true'
+            },
+            data: body,
+            signal,
+            timeout: 180000
+        });
+        let res;
+        try {
+            res = await post();
+        } catch (first) {
+            if (first.status === 400 && body.thinking) {
+                delete body.thinking;
+                body.max_tokens = 2500;
+                body.temperature = 0.3;
+                try { res = await post(); } catch (_) { throw first; }
+            } else if (first.status === 429 || first.status === 503 || first.status === 529) {
+                await wait(2500);
+                res = await post();
+            } else {
+                throw first;
+            }
+        }
+        const reply = (res?.content || []).filter(b => b.type === 'text').map(b => b.text || '').join('').trim();
+        if (!reply) {
+            const why = res?.stop_reason === 'refusal' ? ' (안전 정책으로 거절됨)' : res?.stop_reason ? ` (${res.stop_reason})` : '';
+            throw new Error(`Claude 응답이 비었어${why}.`);
+        }
+        return reply;
+    }
+
     // ── DeepSeek ────────────────────────────────────────
     async function deepseek({ key, model, thinking, sys, prompt, signal }) {
         if (!key) throw Object.assign(new Error('DeepSeek 키가 없어. 설정 → 연결에서 넣어줘.'), { code: 'NO_KEY', pane: 'api' });
@@ -1026,15 +1100,21 @@ ${v5
     }
 
     function ask(provider, opts) {
-        return provider === 'deepseek' ? deepseek(opts) : gemini(opts);
+        if (provider === 'claude') return claude(opts);
+        if (provider === 'deepseek') return deepseek(opts);
+        return gemini(opts);
     }
 
     async function run(input, { prefs, keys, signal }) {
         const a = prefs.analyzer;
-        const deep = a.provider === 'deepseek';
+        const pick = {
+            claude: [keys.claudeKey, a.claudeModel],
+            deepseek: [keys.deepseekKey, a.deepseekModel],
+            gemini: [keys.geminiKey, a.geminiModel]
+        }[a.provider] || [keys.geminiKey, a.geminiModel];
         const reply = await ask(a.provider, {
-            key: deep ? keys.deepseekKey : keys.geminiKey,
-            model: deep ? a.deepseekModel : a.geminiModel,
+            key: pick[0],
+            model: pick[1],
             thinking: a.thinking,
             sys: system(Models.get(prefs.model).family),
             prompt: user(input),
@@ -1047,7 +1127,7 @@ ${v5
         return Plan.parse(await ask(provider, { key, model, thinking: 'fast', sys: 'Reply with JSON only.', prompt: 'Return {"ok":true}' }));
     }
 
-    return { GEMINI_MODELS, DEEPSEEK_MODELS, system, user, run, ping };
+    return { GEMINI_MODELS, CLAUDE_MODELS, DEEPSEEK_MODELS, system, user, run, ping };
 })();
 
 
@@ -1061,7 +1141,7 @@ const Prefs = (() => {
 
     const SETTINGS = 'cp_settings_v1';
     const SECRETS = 'cp_secrets_v1';
-    const KEY_FIELDS = ['naiKey', 'geminiKey', 'deepseekKey'];
+    const KEY_FIELDS = ['naiKey', 'geminiKey', 'claudeKey', 'deepseekKey'];
 
     const subscribers = new Set();
     const subscribe = fn => { subscribers.add(fn); return () => subscribers.delete(fn); };
@@ -1092,7 +1172,7 @@ const Prefs = (() => {
     function blank() {
         return {
             v: 1,
-            analyzer: { provider: 'gemini', geminiModel: 'gemini-3.7-flash', deepseekModel: 'deepseek-v4-flash', thinking: 'auto' },
+            analyzer: { provider: 'gemini', geminiModel: 'gemini-3.7-flash', claudeModel: 'claude-sonnet-5-5', deepseekModel: 'deepseek-v4-flash', thinking: 'auto' },
             model: Models.DEFAULT,
             gen: { ...Nai.GEN_DEFAULTS },
             style: { pos: '', neg: '' },
@@ -1173,7 +1253,93 @@ const Prefs = (() => {
         return s.rooms[roomId];
     }
 
-    return { get, edit, keys, setKey, subscribe, notify, cast, room, newId };
+    // ── 설정 백업 · 복원 ────────────────────────────────
+    function backup(withKeys = false) {
+        const out = {
+            app: 'crack-painter',
+            kind: 'settings-backup',
+            version: 2,
+            exportedAt: new Date().toISOString(),
+            settings: get()
+        };
+        if (withKeys) out.keys = keys();
+        return out;
+    }
+
+    function restore(data) {
+        if (!data || data.app !== 'crack-painter' || data.kind !== 'settings-backup') {
+            throw new Error('크랙 페인터 설정 백업 파일이 아니야.');
+        }
+        const counts = { characters: 0, presets: 0, rooms: 0, keys: 0 };
+        const keyMap = { nai: 'naiKey', gemini: 'geminiKey', claude: 'claudeKey', deepseek: 'deepseekKey' };
+        if (data.version === 1) {
+            // 2.0.1 백업 호환: 기본 스타일·인물·키 가져오기
+            const src = obj(data.settings);
+            const works = list(data.works);
+            edit(draft => {
+                if (src.base && !draft.style.pos) draft.style.pos = String(src.base);
+                if (src.baseNeg && !draft.style.neg) draft.style.neg = String(src.baseNeg);
+                for (const w of works) {
+                    for (const raw of list(w?.chars)) {
+                        const c = person(raw);
+                        if (!c.name) continue;
+                        const idx = draft.characters.findIndex(x => x.id === c.id || (x.name && x.name === c.name));
+                        if (idx >= 0) draft.characters[idx] = { ...c, id: draft.characters[idx].id };
+                        else draft.characters.push(c);
+                        counts.characters += 1;
+                    }
+                }
+            });
+        } else if (data.settings && typeof data.settings === 'object') {
+            const incoming = shape(data.settings);
+            edit(draft => {
+                for (const part of ['analyzer', 'gen', 'style', 'ui', 'scene', 'folder']) draft[part] = incoming[part];
+                draft.model = incoming.model;
+                // 프리셋 병합 (같은 id 또는 이름이면 갱신)
+                for (const p of incoming.presets) {
+                    if (!p?.name) continue;
+                    const idx = draft.presets.findIndex(x => x.id === p.id || (x.name && x.name === p.name));
+                    if (idx >= 0) draft.presets[idx] = { ...p, id: draft.presets[idx].id };
+                    else draft.presets.push({ ...p, id: p.id || newId('ps') });
+                    counts.presets += 1;
+                }
+                // 캐릭터 병합 (기존 id 유지 + 채팅방 참조 id 매핑)
+                const idMap = new Map();
+                for (const c of incoming.characters) {
+                    const idx = draft.characters.findIndex(x => x.id === c.id || (c.name && x.name === c.name));
+                    if (idx >= 0) {
+                        const kept = draft.characters[idx].id;
+                        idMap.set(c.id, kept);
+                        draft.characters[idx] = { ...c, id: kept };
+                    } else {
+                        idMap.set(c.id, c.id);
+                        draft.characters.push(c);
+                    }
+                    counts.characters += 1;
+                }
+                // 채팅방별 설정 병합
+                for (const [roomId, r] of Object.entries(incoming.rooms)) {
+                    if (!r || typeof r !== 'object') continue;
+                    const next = { ...r };
+                    if (Array.isArray(r.chars)) next.chars = [...new Set(r.chars.map(id => idMap.get(id) || id))];
+                    draft.rooms[roomId] = { ...(draft.rooms[roomId] || {}), ...next };
+                    counts.rooms += 1;
+                }
+            });
+        }
+        if (data.keys && typeof data.keys === 'object') {
+            for (const [k, val] of Object.entries(data.keys)) {
+                const field = KEY_FIELDS.includes(k) ? k : keyMap[k];
+                if (field && typeof val === 'string' && val.trim()) {
+                    setKey(field, val);
+                    counts.keys += 1;
+                }
+            }
+        }
+        return counts;
+    }
+
+    return { get, edit, keys, setKey, backup, restore, subscribe, notify, cast, room, newId };
 })();
 
 
@@ -1429,13 +1595,68 @@ const Site = (() => {
         return safeName(t && !/^(크랙|crack)$/i.test(t) ? t : room());
     }
 
-    return { MINE, room, fingerprint, keyOf, replies, paragraphs, history, place, byKey, menuModelRow, theme, text, roomTitle, safeName };
+    // ── 스토리 정보 (스토리별 폴더 저장용) ────────────────────
+    const storyCache = new Map();       // roomId → { id, name, roomId }
+    const storyInflight = new Map();
+
+    function storyIdFromUrl() {
+        const m = location.pathname.match(/\/(?:stories|characters)\/([^/?#]+)/);
+        return m ? m[1] : '';
+    }
+
+    function accessToken() {
+        const m = document.cookie.match(/(?:^|;\s*)access_token=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    /** 동기 조회: 캐시가 있으면 스토리 정보를, 없으면 URL·화면 제목 기반 임시값을 돌려준다. */
+    function storyPeek() {
+        const roomId = room();
+        if (!roomId) return { id: '', name: '', roomId: '' };
+        return storyCache.get(roomId) || { id: storyIdFromUrl() || roomId, name: roomTitle(), roomId };
+    }
+
+    /** 현재 채팅방이 속한 스토리의 id·이름을 크랙 API에서 확인(캐시). 실패하면 화면 제목으로 폴백. */
+    async function story() {
+        const roomId = room();
+        if (!roomId) return { id: '', name: '', roomId: '' };
+        if (storyCache.has(roomId)) return storyCache.get(roomId);
+        if (storyInflight.has(roomId)) return storyInflight.get(roomId);
+        const fallback = { id: storyIdFromUrl() || roomId, name: roomTitle(), roomId };
+        const p = (async () => {
+            try {
+                const tok = accessToken();
+                const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
+                const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+                const t = ctrl ? setTimeout(() => ctrl.abort(), 3000) : 0;
+                const res = await fetch(`https://crack-api.wrtn.ai/crack-gen/v3/chats/${encodeURIComponent(roomId)}`, {
+                    headers, credentials: 'include', signal: ctrl?.signal
+                });
+                if (t) clearTimeout(t);
+                if (res.ok) {
+                    const j = await res.json();
+                    const d = j?.data ?? j ?? {};
+                    const id = String(d?.story?._id || d?.character?._id || d?.storyId || d?.characterId || fallback.id);
+                    const rawName = d?.story?.name || d?.story?.title || d?.character?.name || d?.title || '';
+                    const info = { id, name: rawName ? safeName(rawName) : fallback.name, roomId };
+                    storyCache.set(roomId, info);
+                    return info;
+                }
+            } catch (_) { /* API 불가 시 화면 제목 폴백 */ }
+            return fallback;
+        })().finally(() => { storyInflight.delete(roomId); });
+        storyInflight.set(roomId, p);
+        return p;
+    }
+
+    return { MINE, room, fingerprint, keyOf, replies, paragraphs, history, place, byKey, menuModelRow, theme, text, roomTitle, story, storyPeek, safeName };
 })();
 
 
 // ── page/disk.js ──
 // Disk — 만든 삽화를 내 컴퓨터 폴더에도 PNG로 저장.
-// Chromium 계열(Chrome·Edge·Whale)의 폴더 접근 기능을 쓰고, 안 되는 브라우저는 "생성할 때마다 다운로드"로 대신한다.
+// 스토리 전용 폴더가 지정돼 있으면 그 스토리 삽화만 전용 폴더에 바로 저장하고,
+// 전용 폴더가 없으면 기본 폴더 안의 스토리별 하위 폴더(기본폴더/스토리이름/)에 저장한다.
 // 폴더 권한은 브라우저를 다시 열면 다시 물어볼 수 있고, 클릭 직후에만 물을 수 있다.
 // 그래서 생성 버튼을 누른 순간 warm()으로 미리 물어 둔다.
 const Disk = (() => {
@@ -1443,36 +1664,82 @@ const Disk = (() => {
     const supported = typeof window.showDirectoryPicker === 'function';
     let dir = null;
     let loading = null;
+    const storyDirs = new Map();        // storyId → FileSystemDirectoryHandle | null
+    const storyLoading = new Map();
     let warnedOnce = false;
 
-    const load = () => (loading ||= Vault.meta('folder').then(h => (dir = h || null)).catch(() => null));
+    const storyKey = storyId => `folder:story:${storyId}`;
 
-    async function choose() {
+    async function load(storyId = '') {
+        if (!loading) loading = Vault.meta('folder').then(h => (dir = h || null)).catch(() => null);
+        await loading;
+        if (storyId && !storyDirs.has(storyId)) {
+            if (!storyLoading.has(storyId)) {
+                const p = Vault.meta(storyKey(storyId))
+                    .then(h => { storyDirs.set(storyId, h || null); return h || null; })
+                    .catch(() => null)
+                    .finally(() => { storyLoading.delete(storyId); });
+                storyLoading.set(storyId, p);
+            }
+            await storyLoading.get(storyId);
+        }
+        return storyId ? storyDirs.get(storyId) || null : dir;
+    }
+
+    async function choose(storyId = '') {
         if (!supported) throw new Error('이 브라우저는 폴더 지정을 지원하지 않아. Chrome·Edge·Whale에서 쓸 수 있어.');
-        dir = await window.showDirectoryPicker({ id: 'crack-painter', mode: 'readwrite', startIn: 'pictures' });
-        loading = Promise.resolve(dir);
-        await Vault.setMeta('folder', dir);
-        return dir;
+        const picked = await window.showDirectoryPicker({ id: 'crack-painter', mode: 'readwrite', startIn: 'pictures' });
+        if (storyId) {
+            storyDirs.set(storyId, picked);
+            await Vault.setMeta(storyKey(storyId), picked);
+        } else {
+            dir = picked;
+            loading = Promise.resolve(dir);
+            await Vault.setMeta('folder', dir);
+        }
+        return picked;
     }
 
-    async function status() {
-        await load();
-        if (!dir) return { set: false };
+    async function clear(storyId = '') {
+        if (storyId) {
+            storyDirs.set(storyId, null);
+            await Vault.setMeta(storyKey(storyId), null);
+        } else {
+            dir = null;
+            loading = Promise.resolve(null);
+            await Vault.setMeta('folder', null);
+        }
+    }
+
+    async function status(storyId = '') {
+        const handle = await load(storyId);
+        if (!handle) return { set: false };
         let permission = 'prompt';
-        try { permission = await dir.queryPermission({ mode: 'readwrite' }); } catch (_) { /* 모름 */ }
-        return { set: true, name: dir.name, permission };
+        try { permission = await handle.queryPermission({ mode: 'readwrite' }); } catch (_) { /* 모름 */ }
+        return { set: true, name: handle.name, permission };
     }
 
-    /** 클릭 핸들러 안에서 바로 부른다. 권한을 아직 안 줬으면 이때 허용 창이 뜬다. */
-    function warm(force = false) {
-        if (!dir || (!force && !Prefs.get().folder?.enabled)) return Promise.resolve(false);
+    function request(handle) {
         try {
-            return dir.queryPermission({ mode: 'readwrite' })
-                .then(p => (p === 'granted' ? true : dir.requestPermission({ mode: 'readwrite' }).then(r => r === 'granted')))
+            return handle.queryPermission({ mode: 'readwrite' })
+                .then(p => (p === 'granted' ? true : handle.requestPermission({ mode: 'readwrite' }).then(r => r === 'granted')))
                 .catch(() => false);
         } catch (_) {
             return Promise.resolve(false);
         }
+    }
+
+    /** 클릭 핸들러 안에서 바로 부른다. 권한을 아직 안 줬으면 이때 허용 창이 뜬다. storyId === null 이면 기본 폴더만. */
+    function warm(force = false, storyId) {
+        if (storyId !== null) {
+            const sid = storyId || Site.storyPeek().id;
+            if (sid && !storyDirs.has(sid)) load(sid).catch(() => {});
+            const dedicated = sid ? storyDirs.get(sid) : null;
+            if (dedicated) return request(dedicated);
+            if (storyId) return Promise.resolve(false);
+        }
+        if (!dir || (!force && !Prefs.get().folder?.enabled)) return Promise.resolve(false);
+        return request(dir);
     }
 
     function fileName(title, seed) {
@@ -1490,18 +1757,40 @@ const Disk = (() => {
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }
 
-    async function save(blob, { title, seed }) {
+    async function save(blob, { title, seed, story } = {}) {
         const opt = Prefs.get().folder || {};
         const name = fileName(title, seed);
+        const st = story || await Site.story();
+        const sid = st?.id || '';
+        const sname = st?.name || Site.roomTitle();
+        await load(sid);
+
+        const dedicated = sid ? storyDirs.get(sid) : null;
+        if (dedicated) {
+            try {
+                if ((await dedicated.queryPermission({ mode: 'readwrite' })) !== 'granted') throw new Error(`'${sname}' 전용 폴더 권한이 없어. 설정 → 저장 공간에서 "다시 허용"을 눌러줘.`);
+                const w = await (await dedicated.getFileHandle(name, { create: true })).createWritable();
+                await w.write(blob);
+                await w.close();
+                return { ok: true, where: `${dedicated.name}/${name}` };
+            } catch (e) {
+                if (!warnedOnce) {
+                    warnedOnce = true;
+                    Kit.toast({ title: '스토리 폴더에 저장하지 못했어', body: `${e.message} (브라우저 안에는 저장됐어)`, kind: 'err', actions: [{ label: '설정 열기', onClick: () => Settings.open('storage') }] });
+                }
+                return { ok: false };
+            }
+        }
+
         if (opt.enabled && dir) {
             try {
                 if ((await dir.queryPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('폴더 권한이 없어. 설정 → 저장 공간에서 "다시 허용"을 눌러줘.');
-                const perRoom = opt.perRoom !== false;
-                const target = perRoom ? await dir.getDirectoryHandle(Site.roomTitle(), { create: true }) : dir;
+                const perStory = opt.perRoom !== false;
+                const target = perStory ? await dir.getDirectoryHandle(sname, { create: true }) : dir;
                 const w = await (await target.getFileHandle(name, { create: true })).createWritable();
                 await w.write(blob);
                 await w.close();
-                return { ok: true, where: [dir.name, perRoom && Site.roomTitle(), name].filter(Boolean).join('/') };
+                return { ok: true, where: [dir.name, perStory && sname, name].filter(Boolean).join('/') };
             } catch (e) {
                 if (!warnedOnce) {
                     warnedOnce = true;
@@ -1511,13 +1800,13 @@ const Disk = (() => {
             }
         }
         if (opt.download) {
-            download(blob, name);
-            return { ok: true, where: `다운로드/${name}` };
+            download(blob, sname ? `${sname}_${name}` : name);
+            return { ok: true, where: `다운로드/${sname ? `${sname}_${name}` : name}` };
         }
         return { ok: false };
     }
 
-    return { supported, load, choose, status, warm, save, download };
+    return { supported, load, choose, clear, status, warm, save, download };
 })();
 
 
@@ -2062,10 +2351,10 @@ const Engine = (() => {
             // 분석 AI 없이: 등록 인물만 넣은 빈 장면. 장면 태그는 스튜디오에서 직접 쓴다.
             const who = input.focus ? [input.focus] : input.characters;
             const plan = { insertAfterParagraph: input.paragraphs.length - 1, characters: who.map(c => ({ id: c.id, name: c.name })) };
-            return limit(Plan.toState(plan, input.characters, s.style), input.people || 1, input.focus);
+            return Plan.applyCamera(limit(Plan.toState(plan, input.characters, s.style), input.people || 1, input.focus), input.camera);
         }
         const plan = await Analyst.run(input, { prefs: s, keys: Prefs.keys(), signal });
-        const state = limit(Plan.clean(Plan.toState(plan, input.characters, s.style)), input.people, input.focus);
+        const state = Plan.applyCamera(limit(Plan.clean(Plan.toState(plan, input.characters, s.style)), input.people, input.focus), input.camera);
         state.paragraph = Number.isInteger(opts.fixedParagraph) ? opts.fixedParagraph : Math.min(state.paragraph, input.paragraphs.length - 1);
         return state;
     }
@@ -2074,15 +2363,16 @@ const Engine = (() => {
     async function generate({ roomId, messageKey, markdown, state, model, gen, signal }) {
         const assembled = Compose.build(state, model);
         if (!assembled.base && !assembled.chars.length) throw new Error('프롬프트가 비어 있어.');
+        const story = await Site.story();
         const { blob, seed } = await Nai.draw({ assembled, gen, apiKey: Prefs.keys().naiKey, seed: gen.seed, signal });
         const imageId = await Vault.saveImage(blob);
-        Disk.save(blob, { title: state.title, seed }).catch(() => {});
+        Disk.save(blob, { title: state.title, seed, story }).catch(() => {});
 
         const rec = (await Vault.record(roomId, messageKey)) || { roomId, messageKey, history: [], index: 0 };
         rec.paragraph = state.paragraph ?? rec.paragraph ?? 0;
         rec.title = state.title || rec.title || '';
         const here = roomId === Site.room();
-        if (here) rec.roomName = Site.roomTitle();
+        if (here) rec.roomName = story.name || Site.roomTitle();
         rec.history.push({
             imageId, seed, model, gen: copy(gen), state: copy(state),
             sent: {
@@ -2116,6 +2406,7 @@ const Engine = (() => {
         const need = [];
         if (!k.naiKey) need.push('NovelAI 토큰');
         if (s.analyzer.provider === 'gemini' && !k.geminiKey) need.push('Gemini 키');
+        if (s.analyzer.provider === 'claude' && !k.claudeKey) need.push('Claude 키');
         if (s.analyzer.provider === 'deepseek' && !k.deepseekKey) need.push('DeepSeek 키');
         if (!need.length) return true;
         Settings.open('api');
@@ -2452,13 +2743,15 @@ const Inline = (() => {
 
     function start() {
         Kit.pageStyle();
-        Disk.load();
+        const warmStory = () => Site.story().then(st => Disk.load(st.id)).catch(() => Disk.load());
+        warmStory();
         let path = location.pathname;
         new MutationObserver(changes => {
             if (changes.some(c => !c.target.closest?.(Site.MINE) && c.target.id !== 'kp-host')) soon();
             if (location.pathname !== path) {
                 path = location.pathname;
                 Engine.forgetAll();
+                warmStory();
                 soon();
             }
         }).observe(document.body, { childList: true, subtree: true });
@@ -3218,6 +3511,7 @@ const Settings = (() => {
     let pane = 'api';
     let person = null;      // 캐릭터 화면에서 열어 둔 인물 id
     let stopListening = null;
+    let backupWithKeys = false;
 
     function open(which) {
         if (which) pane = which;
@@ -3258,9 +3552,9 @@ const Settings = (() => {
     const select = (k, choices, value, extra = '') => `<select class="dropdown" data-k="${k}"${extra} style="width:auto">${Kit.options(choices, value)}</select>`;
 
     // ── 연결 ───────────────────────────────────────────
-    const SHAPES = { naiKey: /^pst-/, geminiKey: /^AIza/, deepseekKey: /^sk-/ };
-    const KEY_NAMES = { naiKey: 'NovelAI 토큰(pst-…)', geminiKey: 'Gemini 키(AIza…)', deepseekKey: 'DeepSeek 키(sk-…)' };
-    const PREFIX = { naiKey: 'pst-', geminiKey: 'AIza', deepseekKey: 'sk-' };
+    const SHAPES = { naiKey: /^pst-/, geminiKey: /^AIza/, claudeKey: /^sk-ant-/, deepseekKey: /^sk-(?!ant-)/ };
+    const KEY_NAMES = { naiKey: 'NovelAI 토큰(pst-…)', geminiKey: 'Gemini 키(AIza…)', claudeKey: 'Claude 키(sk-ant-…)', deepseekKey: 'DeepSeek 키(sk-…)' };
+    const PREFIX = { naiKey: 'pst-', geminiKey: 'AIza', claudeKey: 'sk-ant-', deepseekKey: 'sk-' };
     const whoseKey = value => Object.keys(SHAPES).find(f => SHAPES[f].test(value)) || null;
 
     function keyHint(field, value) {
@@ -3284,9 +3578,11 @@ const Settings = (() => {
         if (a.provider === 'none') {
             analyzer = '<div class="cell"><span class="cell-label dim">분석 AI 없이 NovelAI 토큰만으로 써. 스튜디오를 열면 등록 인물만 채워진 빈 장면이 나오고, 장면 태그와 자세는 직접 쓰면 돼. ⚡ 바로 생성은 외형·스타일만으로 그려.</span></div>';
         } else {
-            analyzer = a.provider === 'deepseek'
-                ? keyRow('deepseekKey', 'DeepSeek 키', 'sk-…', k) + row('모델', '', select('analyzer.deepseekModel', Analyst.DEEPSEEK_MODELS, a.deepseekModel))
-                : keyRow('geminiKey', 'Gemini 키', 'AIza…', k) + row('모델', '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent)">Google AI Studio</a>에서 무료로 키를 받을 수 있어', select('analyzer.geminiModel', Analyst.GEMINI_MODELS, a.geminiModel));
+            analyzer = a.provider === 'claude'
+                ? keyRow('claudeKey', 'Claude 키', 'sk-ant-…', k) + row('모델', '<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" style="color:var(--accent)">Anthropic Console</a>에서 발급', select('analyzer.claudeModel', Analyst.CLAUDE_MODELS, a.claudeModel))
+                : a.provider === 'deepseek'
+                    ? keyRow('deepseekKey', 'DeepSeek 키', 'sk-…', k) + row('모델', '', select('analyzer.deepseekModel', Analyst.DEEPSEEK_MODELS, a.deepseekModel))
+                    : keyRow('geminiKey', 'Gemini 키', 'AIza…', k) + row('모델', '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent)">Google AI Studio</a>에서 무료로 키를 받을 수 있어', select('analyzer.geminiModel', Analyst.GEMINI_MODELS, a.geminiModel));
             analyzer += row('생각 깊이', '깊을수록 장면 선택이 정확하지만 느려', select('analyzer.thinking', [['auto', '자동'], ['fast', '빠르게'], ['normal', '보통'], ['deep', '깊게']], a.thinking))
                 + '<div class="cell"><span class="cell-label" data-llm-status><small>키와 모델이 맞는지 짧은 요청으로 확인해</small></span><button class="button" data-do="test-llm">확인</button></div>';
         }
@@ -3298,7 +3594,7 @@ const Settings = (() => {
           </div>
           <div class="caption">장면 분석 AI</div>
           <div class="card">
-            ${row('사용할 AI', '채팅을 읽고 어떤 장면을 그릴지 고르는 역할 · NovelAI 토큰과는 별개야', Kit.seg('provider', [['gemini', 'Gemini'], ['deepseek', 'DeepSeek'], ['none', '안 씀']], a.provider))}
+            ${row('사용할 AI', '채팅을 읽고 어떤 장면을 그릴지 고르는 역할 · NovelAI 토큰과는 별개야', Kit.seg('provider', [['gemini', 'Gemini'], ['claude', 'Claude'], ['deepseek', 'DeepSeek'], ['none', '안 씀']], a.provider))}
             ${analyzer}
           </div>
           <p class="aside">키는 Tampermonkey/Violentmonkey 저장소에 저장돼. 탭을 여러 개 열어도 다른 탭이 지우지 않아. 스크립트를 지우고 새로 설치하면 저장소도 같이 지워지니까, 업데이트는 설치된 스크립트를 덮어쓰는 방식으로 해줘.</p>`;
@@ -3421,7 +3717,7 @@ const Settings = (() => {
           <div class="caption">인원</div>
           <div class="card">
             ${row('그릴 인원', '1명이면 장면의 중심 인물 한 명만 solo로 그려. 채팅방마다 따로 정할 수도 있어.', Kit.seg('people', [['auto', '자동'], ['1', '1명'], ['2', '최대 2명'], ['3', '최대 3명']], String(p.scene.people)))}
-            ${row('카메라', 'POV 스냅샷: 내 눈으로 몰래 찍은 듯한 구도(pov, candid shot, snapshot). 자유: 장면마다 AI가 구도를 골라.', Kit.seg('camera', [['pov', 'POV 스냅샷'], ['free', '자유']], String(p.scene.camera || 'pov')))}
+            ${row('카메라', '스냅 포트레이트: 2::portrait, candid shot,:: 구도 기본 적용. 자유: 장면마다 AI가 구도를 골라.', Kit.seg('camera', [['pov', '스냅 포트레이트'], ['free', '자유']], String(p.scene.camera || 'pov')))}
           </div>
           <div class="caption">모델</div>
           <div class="card">
@@ -3450,13 +3746,27 @@ const Settings = (() => {
     // ── 저장 공간 ──────────────────────────────────────
     function storagePane() {
         const f = Prefs.get().folder;
+        const peek = Site.storyPeek();
+        const storyBox = Disk.supported && peek.id
+            ? `<div class="caption">이 스토리 전용 폴더 · <span data-story-name>${esc(peek.name || '현재 스토리')}</span></div>
+               <div class="card">
+                 <div class="cell">
+                   <span class="cell-label"><b>전용 저장 폴더</b><small data-story-folder>확인 중…</small></span>
+                   <button class="button" data-do="story-folder-pick">폴더 선택…</button>
+                   <button class="button hide" data-do="story-folder-grant">다시 허용</button>
+                   <button class="button is-danger hide" data-do="story-folder-clear">해제</button>
+                 </div>
+               </div>
+               <p class="aside">이 스토리에서 만든 삽화만 이 폴더에 바로 저장돼. 다른 스토리 삽화는 여기 들어오지 않아.</p>`
+            : '';
         const folder = Disk.supported
-            ? row('폴더에도 저장', '생성할 때마다 PNG를 이 폴더에 바로 써. NovelAI 메타데이터(프롬프트·시드)도 그대로 들어 있어.', Kit.toggle('folder-enabled', Boolean(f.enabled)))
-              + '<div class="cell"><span class="cell-label"><b>저장 폴더</b><small data-folder>확인 중…</small></span><button class="button" data-do="folder-pick">폴더 선택…</button><button class="button hide" data-do="folder-grant">다시 허용</button></div>'
-              + row('채팅방마다 하위 폴더', '폴더/채팅방 이름/날짜_제목_시드.png', Kit.toggle('folder-perRoom', f.perRoom !== false))
+            ? row('기본 폴더에도 저장', '전용 폴더가 없는 스토리의 삽화를 이 폴더에 저장해. NovelAI 메타데이터(프롬프트·시드)도 그대로 들어 있어.', Kit.toggle('folder-enabled', Boolean(f.enabled)))
+              + '<div class="cell"><span class="cell-label"><b>기본 저장 폴더</b><small data-folder>확인 중…</small></span><button class="button" data-do="folder-pick">폴더 선택…</button><button class="button hide" data-do="folder-grant">다시 허용</button></div>'
+              + row('스토리별 하위 폴더', '폴더/스토리 이름/날짜_제목_시드.png (같은 스토리의 다른 채팅방도 한 폴더에 모여)', Kit.toggle('folder-perRoom', f.perRoom !== false))
             : row('이 브라우저는 폴더 지정을 지원하지 않아', 'Chrome · Edge · Whale 에서 쓸 수 있어. 대신 생성할 때마다 다운로드 폴더로 받을 수 있어.', '');
         return `
-          <div class="caption">내 컴퓨터 폴더</div>
+          ${storyBox}
+          <div class="caption">내 컴퓨터 폴더 (기본)</div>
           <div class="card">
             ${folder}
             ${row('생성할 때마다 다운로드', `${Disk.supported ? '폴더 저장을 끈 경우에만 · ' : ''}브라우저 다운로드 폴더로 받아`, Kit.toggle('folder-download', Boolean(f.download)))}
@@ -3468,21 +3778,58 @@ const Settings = (() => {
             <div class="cell"><span class="cell-label"><b>이 채팅방 삽화</b></span><span class="dim" data-room-count>…</span><button class="button" data-do="open-gallery">갤러리</button><button class="button is-danger" data-do="clear-room">모두 지우기</button></div>
           </div>
           <p class="aside">다른 기기와는 공유되지 않아.</p>
+          <div class="caption">설정 백업</div>
+          <div class="card">
+            <div class="cell">
+              <span class="cell-label"><b>설정 · 캐릭터 · 스타일</b><small>파일 하나로 받아 두면 재설치나 다른 브라우저에서도 그대로 복원할 수 있어. 삽화 이미지는 들어가지 않아.</small></span>
+              <button class="button" data-do="backup-export">백업 받기</button>
+              <button class="button" data-do="backup-import">불러오기…</button>
+              <input type="file" accept=".json,application/json" data-backup-file class="hide">
+            </div>
+            ${row('API 키도 함께 넣기', '켜면 백업 파일에 API 키가 포함돼. 남에게 공유하지 마.', Kit.toggle('backup-keys', backupWithKeys))}
+          </div>
           <div class="caption">정보</div>
           <div class="card">${row('Crack Painter', `버전 ${esc(VERSION)}`, '<a class="button" href="https://github.com/w7k4x9/crack-painter" target="_blank" rel="noopener">GitHub</a>')}</div>`;
     }
 
     async function fillFolder() {
         const label = win?.el.querySelector('[data-folder]');
-        if (!label) return;
-        const st = await Disk.status();
-        const grant = win?.el.querySelector('[data-do="folder-grant"]');
-        if (!st.set) { label.textContent = '아직 안 골랐어'; grant?.classList.add('hide'); return; }
-        const ok = st.permission === 'granted';
-        label.innerHTML = `<b style="font-weight:500;color:var(--text)">${esc(st.name)}</b> · ${ok ? '<span class="ok-text">쓰기 허용됨</span>' : '<span class="warn-text">권한 다시 필요</span>'}`;
-        grant?.classList.toggle('hide', ok);
-        const pick = win?.el.querySelector('[data-do="folder-pick"]');
-        if (pick) pick.textContent = '변경…';
+        if (label) {
+            const st = await Disk.status();
+            const grant = win?.el.querySelector('[data-do="folder-grant"]');
+            if (!st.set) {
+                label.textContent = '아직 안 골랐어';
+                grant?.classList.add('hide');
+            } else {
+                const ok = st.permission === 'granted';
+                label.innerHTML = `<b style="font-weight:500;color:var(--text)">${esc(st.name)}</b> · ${ok ? '<span class="ok-text">쓰기 허용됨</span>' : '<span class="warn-text">권한 다시 필요</span>'}`;
+                grant?.classList.toggle('hide', ok);
+                const pick = win?.el.querySelector('[data-do="folder-pick"]');
+                if (pick) pick.textContent = '변경…';
+            }
+        }
+        const sLabel = win?.el.querySelector('[data-story-folder]');
+        if (sLabel) {
+            const info = await Site.story();
+            const nameEl = win?.el.querySelector('[data-story-name]');
+            if (nameEl && info.name) nameEl.textContent = info.name;
+            const st = info.id ? await Disk.status(info.id) : { set: false };
+            const grant = win?.el.querySelector('[data-do="story-folder-grant"]');
+            const clear = win?.el.querySelector('[data-do="story-folder-clear"]');
+            const pick = win?.el.querySelector('[data-do="story-folder-pick"]');
+            if (!st.set) {
+                sLabel.textContent = '지정 안 함 (기본 폴더의 스토리별 하위 폴더 사용)';
+                grant?.classList.add('hide');
+                clear?.classList.add('hide');
+                if (pick) pick.textContent = '폴더 선택…';
+            } else {
+                const ok = st.permission === 'granted';
+                sLabel.innerHTML = `<b style="font-weight:500;color:var(--text)">${esc(st.name)}</b> · ${ok ? '<span class="ok-text">쓰기 허용됨</span>' : '<span class="warn-text">권한 다시 필요</span>'}`;
+                grant?.classList.toggle('hide', ok);
+                clear?.classList.remove('hide');
+                if (pick) pick.textContent = '변경…';
+            }
+        }
     }
 
     async function fillStorage() {
@@ -3521,17 +3868,51 @@ const Settings = (() => {
     async function act(name, btn) {
         const roomId = Site.room();
         switch (name) {
+            case 'story-folder-pick': {
+                const peek = Site.storyPeek();
+                if (!peek.id) return;
+                try {
+                    await Disk.choose(peek.id);
+                    const info = await Site.story();
+                    if (info.id && info.id !== peek.id) {
+                        const handle = await Disk.load(peek.id);
+                        if (handle) {
+                            await Vault.setMeta(`folder:story:${info.id}`, handle);
+                            await Disk.load(info.id);
+                            await Disk.clear(peek.id);
+                        }
+                    }
+                    fillFolder();
+                    Kit.toast({ title: `'${info.name || peek.name}' 전용 폴더를 정했어`, kind: 'ok', body: '이 스토리 삽화만 이 폴더에 저장돼.' });
+                } catch (e) {
+                    if (e?.name !== 'AbortError') Engine.report(e, '폴더를 열지 못했어');
+                }
+                break;
+            }
+            case 'story-folder-grant': {
+                const sid = Site.storyPeek().id;
+                if (sid) await Disk.warm(true, sid);
+                fillFolder();
+                break;
+            }
+            case 'story-folder-clear': {
+                const info = await Site.story();
+                if (info.id) await Disk.clear(info.id);
+                fillFolder();
+                Kit.toast({ title: '전용 폴더를 해제했어', kind: 'ok' });
+                break;
+            }
             case 'folder-pick':
                 try {
                     await Disk.choose();
                     Prefs.edit(d => { d.folder.enabled = true; });
                     draw();
-                    Kit.toast({ title: '저장 폴더를 정했어', kind: 'ok', body: '다음 생성부터 이 폴더에도 저장돼.' });
+                    Kit.toast({ title: '기본 저장 폴더를 정했어', kind: 'ok', body: '전용 폴더가 없는 스토리는 이 폴더의 스토리별 하위 폴더에 저장돼.' });
                 } catch (e) {
                     if (e?.name !== 'AbortError') Engine.report(e, '폴더를 열지 못했어');
                 }
                 break;
-            case 'folder-grant': await Disk.warm(true); fillFolder(); break;
+            case 'folder-grant': await Disk.warm(true, null); fillFolder(); break;
             case 'open-gallery': Gallery.open(); break;
             case 'test-nai': testNai(); break;
             case 'test-llm': testLlm(); break;
@@ -3586,6 +3967,22 @@ const Settings = (() => {
                 Kit.toast({ title: '스타일로 옮겼어', kind: 'ok', body: '설정 → 스타일에서 확인할 수 있어.' });
                 break;
             case 'goto-chars': pane = 'chars'; draw(); break;
+            case 'backup-export': {
+                const data = Prefs.backup(backupWithKeys);
+                const now = new Date();
+                const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+                const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+                const a = Object.assign(document.createElement('a'), { href: url, download: `크랙페인터_설정백업_${stamp}.json` });
+                document.body.append(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+                Kit.toast({ title: '설정 백업 파일을 받았어', kind: 'ok', body: backupWithKeys ? 'API 키가 포함돼 있으니 남에게 공유하지 마.' : '설정·캐릭터·스타일이 들어 있어.' });
+                break;
+            }
+            case 'backup-import':
+                win?.el.querySelector('[data-backup-file]')?.click();
+                break;
             case 'clear-room': {
                 if (!roomId || !Kit.confirmTap(btn, '정말 모두 삭제')) return;
                 for (const r of await Vault.roomList(roomId)) await Vault.dropRecord(roomId, r.messageKey);
@@ -3621,11 +4018,29 @@ const Settings = (() => {
             const btn = ev.target.closest('[data-do]');
             if (btn && !btn.closest('.traffic')) act(btn.dataset.do, btn);
         });
-        el.addEventListener('change', ev => {
+        el.addEventListener('change', async ev => {
             const t = ev.target;
             const d = t.dataset;
             const roomId = Site.room();
-            if (d.secret) {
+            if ('backupFile' in d) {
+                const file = t.files?.[0];
+                t.value = '';
+                if (!file) return;
+                try {
+                    const data = JSON.parse(await file.text());
+                    const c = Prefs.restore(data);
+                    draw();
+                    const parts = [
+                        c.characters && `캐릭터 ${c.characters}`,
+                        c.presets && `프리셋 ${c.presets}`,
+                        c.rooms && `채팅방 ${c.rooms}`,
+                        c.keys && `API 키 ${c.keys}`
+                    ].filter(Boolean);
+                    Kit.toast({ title: '설정을 불러왔어', kind: 'ok', body: parts.length ? parts.join(' · ') : '기본 설정을 적용했어.' });
+                } catch (e) {
+                    Kit.toast({ title: '백업을 불러오지 못했어', kind: 'bad', body: String(e?.message || e) });
+                }
+            } else if (d.secret) {
                 clearTimeout(keyTimer);
                 saveKey(d.secret, t.value);
             } else if (d.k) {
@@ -3644,7 +4059,9 @@ const Settings = (() => {
     }
 
     function toggled(name, on, roomId) {
-        if (name.startsWith('folder-')) {
+        if (name === 'backup-keys') {
+            backupWithKeys = on;
+        } else if (name.startsWith('folder-')) {
             const key = name.slice(7);
             Prefs.edit(p => { p.folder[key] = on; });
             if (key === 'enabled' && on) Disk.status().then(st => { if (!st.set) win?.el.querySelector('[data-do="folder-pick"]')?.click(); });
@@ -3684,10 +4101,15 @@ const Settings = (() => {
         if (!box) return;
         const p = Prefs.get();
         const k = Prefs.keys();
-        const deep = p.analyzer.provider === 'deepseek';
+        const prov = p.analyzer.provider;
+        const pick = {
+            claude: [k.claudeKey, p.analyzer.claudeModel],
+            deepseek: [k.deepseekKey, p.analyzer.deepseekModel],
+            gemini: [k.geminiKey, p.analyzer.geminiModel]
+        }[prov] || [k.geminiKey, p.analyzer.geminiModel];
         box.innerHTML = '<small>확인 중…</small>';
         try {
-            await Analyst.ping(p.analyzer.provider, deep ? k.deepseekKey : k.geminiKey, deep ? p.analyzer.deepseekModel : p.analyzer.geminiModel);
+            await Analyst.ping(prov, pick[0], pick[1]);
             box.innerHTML = '<b class="ok-text">연결됨</b><small>JSON 응답 확인</small>';
         } catch (e) {
             box.innerHTML = `<b class="bad-text">실패</b><small>${esc(e.message)}</small>`;

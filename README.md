@@ -11,10 +11,10 @@
 3. 크랙 채팅방 오른쪽 메뉴 → **AI 삽화 (크랙 페인터)** 를 눌러 설정 열기
 4. **연결**에 키를 넣고 확인을 눌러
    - **NovelAI 토큰** (`pst-…`): 그림 생성용
-   - **Gemini 키** (`AIza…`, [AI Studio](https://aistudio.google.com/apikey)에서 무료) 또는 DeepSeek 키: 채팅을 읽고 장면을 고르는 용도
+   - **Gemini 키** (`AIza…`, [AI Studio](https://aistudio.google.com/apikey)에서 무료), **Claude 키** (`sk-ant-…`), 또는 **DeepSeek 키**: 채팅을 읽고 장면을 고르는 용도
    - 분석 AI를 **안 씀**으로 하면 NovelAI 토큰만으로 쓸 수 있어. 대신 장면 태그는 직접 써야 해.
 
-업데이트는 같은 링크로 덮어써서 설치하면 돼. 스크립트를 지우고 새로 설치하면 확장 프로그램 저장소(키 포함)도 같이 지워져.
+업데이트는 같은 링크로 덮어써서 설치하면 돼. 스크립트를 지우고 새로 설치하면 확장 프로그램 저장소(키 포함)도 같이 지워져. 필요하면 **설정 → 저장 공간 → 설정 백업**에서 설정·캐릭터·스타일(선택 시 API 키 포함)을 JSON 파일로 받아 두고 복원할 수 있어.
 
 ## 쓰는 법
 
@@ -64,7 +64,7 @@ NovelAI V4+ 요청은 두 갈래야. 이 스크립트는 화면 구성부터 이
 | API 키 | 유저스크립트 저장소 (`cp_secrets_v1`). 탭 사이에 캐시를 두지 않고, 바꾼 필드만 저장해. |
 | 설정 · 캐릭터 · 스타일 | 유저스크립트 저장소 (`cp_settings_v1`) |
 | 삽화 이미지 · 기록 | 이 브라우저의 IndexedDB (`crack-painter`). 채팅 안에 다시 띄우는 용도 |
-| 내 폴더 (선택) | 설정 → 저장 공간 → **폴더에도 저장**. `폴더/채팅방 이름/날짜_제목_시드.png` (Chrome·Edge·Whale) |
+| 내 폴더 (선택) | 설정 → 저장 공간 → **이 스토리 전용 폴더**(해당 스토리만 저장) 또는 **기본 폴더**(`폴더/스토리 이름/날짜_제목_시드.png`, Chrome·Edge·Whale) |
 
 폴더 지정이 안 되는 브라우저에서는 **생성할 때마다 다운로드**를 켜면 다운로드 폴더로 받아.
 
@@ -87,7 +87,7 @@ npm test        # 태그 분류 · 칸별 조립 · NAI 요청 · 응답 해석 
 | `src/lib/compose.js` | 베이스 / 캐릭터 칸 조립, 모델 정보 |
 | `src/lib/plan.js` | 분석 AI 응답 → 스튜디오 상태 |
 | `src/lib/novelai.js` | NAI V5/V4.5 요청, 응답에서 그림 꺼내기 |
-| `src/net/http.js` `src/net/analyst.js` | 요청과 오류 안내, 장면 분석 지시문 · Gemini/DeepSeek |
+| `src/net/http.js` `src/net/analyst.js` | 요청과 오류 안내, 장면 분석 지시문 · Gemini/Claude/DeepSeek |
 | `src/data/prefs.js` `src/data/vault.js` | 설정·키(유저스크립트 저장소), 그림·기록(IndexedDB) |
 | `src/data/import2.js` | 2.0에서 만든 삽화를 한 번 가져오기 |
 | `src/page/site.js` `src/page/disk.js` | 크랙 화면 읽기, 내 컴퓨터 폴더 저장 |

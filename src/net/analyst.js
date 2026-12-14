@@ -1,4 +1,4 @@
-// Analyst — 채팅 답변을 읽고 그릴 장면을 JSON으로 받아 온다 (Gemini / DeepSeek).
+// Analyst — 채팅 답변을 읽고 그릴 장면을 JSON으로 받아 온다 (Gemini / Claude / DeepSeek).
 // AI 몫은 장면과 인물별 행동뿐이다. 작가·화풍·퀄리티는 사용자가 정하고, 섞여 와도 Compose가 걸러 낸다.
 const Analyst = (() => {
     'use strict';
@@ -12,6 +12,14 @@ const Analyst = (() => {
         ['gemini-3.1-flash-lite', 'Gemini 3.1 Flash-Lite'],
         ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro (Preview)'],
         ['gemini-3-flash-preview', 'Gemini 3 Flash (Preview)']
+    ]);
+    const CLAUDE_MODELS = Object.freeze([
+        ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+        ['claude-haiku-5-5', 'Claude Haiku 5.5'],
+        ['claude-opus-5-5', 'Claude Opus 5.5'],
+        ['claude-sonnet-4-6', 'Claude Sonnet 4.6'],
+        ['claude-haiku-4-5', 'Claude Haiku 4.5'],
+        ['claude-opus-4-6', 'Claude Opus 4.6']
     ]);
     const DEEPSEEK_MODELS = Object.freeze([
         ['deepseek-v4-flash', 'DeepSeek V4 Flash'],
@@ -77,15 +85,14 @@ ${v5
         return `[인원 · 가장 먼저 지킬 것] characters 는 ${n}명까지. 중요한 인물부터 순서대로 넣는다.${who}`;
     }
 
-    // 카메라 기본값: 유저(1인칭 화자)가 자기 눈높이에서 몰래 찍은 스냅사진처럼.
+    // 카메라 기본값: 2::portrait, candid shot,:: 중심의 자연스러운 인물 스냅.
     function cameraRule(camera) {
         if (camera === 'free') return '';
         return `[카메라 · 기본]
-- 이 그림은 유저(1인칭 화자)의 눈높이에서 찍힌 스냅사진 한 장이다. scene.composition 맨 앞에 pov, candid shot, snapshot 을 넣는다.
-- 인물은 카메라를 모르는 듯 자연스러운 순간으로 잡는다. 포즈를 잡거나 정면으로 서 있는 증명사진, 전신 컷은 피한다.
+- scene.composition 맨 앞에 반드시 2::portrait, candid shot,:: 를 그대로 넣는다 (pov, snapshot 은 넣지 않는다).
+- 인물은 카메라를 의식하지 않는 자연스러운 순간으로 잡는다. 포즈를 잡거나 정면으로 서 있는 증명사진, 전신 컷은 피한다.
 - looking at viewer 는 원문에서 인물이 유저를 보고 있을 때만 쓴다. 아니면 하던 동작과 시선을 그대로 둔다.
-- 거리와 각도는 유저가 실제로 있는 자리를 기준으로 정한다 (마주 앉음 → 정면 가까이, 옆에 누움 → from side 가까이, 올려다봄 → from below).
-- 그 순간 원문에서 유저의 손이나 팔이 화면에 들어온다면 composition 에 pov hands 를 넣는다. 유저의 얼굴과 몸은 그리지 않는다.`;
+- 거리와 각도는 장면에 맞게 정한다 (마주 앉음 → 정면 가까이, 옆에 누움 → from side 가까이, 올려다봄 → from below).`;
     }
 
     function user({ characters, note, context, paragraphs, fixedParagraph, request, people, focus, camera }) {
@@ -160,6 +167,59 @@ ${v5
         return reply;
     }
 
+    // ── Claude ──────────────────────────────────────────
+    async function claude({ key, model, thinking, sys, prompt, signal }) {
+        if (!key) throw Object.assign(new Error('Claude 키가 없어. 설정 → 연결에서 넣어줘.'), { code: 'NO_KEY', pane: 'api' });
+        const body = {
+            model,
+            max_tokens: 2500,
+            system: sys,
+            messages: [{ role: 'user', content: prompt }]
+        };
+        if (thinking === 'normal' || thinking === 'deep') {
+            const budget = thinking === 'deep' ? 4096 : 1536;
+            body.thinking = { type: 'enabled', budget_tokens: budget };
+            body.max_tokens = budget + 2500;
+        } else {
+            body.temperature = 0.3;
+        }
+        const post = () => Http.send({
+            method: 'POST',
+            url: 'https://api.anthropic.com/v1/messages',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01',
+                'anthropic-dangerous-direct-browser-access': 'true'
+            },
+            data: body,
+            signal,
+            timeout: 180000
+        });
+        let res;
+        try {
+            res = await post();
+        } catch (first) {
+            if (first.status === 400 && body.thinking) {
+                delete body.thinking;
+                body.max_tokens = 2500;
+                body.temperature = 0.3;
+                try { res = await post(); } catch (_) { throw first; }
+            } else if (first.status === 429 || first.status === 503 || first.status === 529) {
+                await wait(2500);
+                res = await post();
+            } else {
+                throw first;
+            }
+        }
+        const reply = (res?.content || []).filter(b => b.type === 'text').map(b => b.text || '').join('').trim();
+        if (!reply) {
+            const why = res?.stop_reason === 'refusal' ? ' (안전 정책으로 거절됨)' : res?.stop_reason ? ` (${res.stop_reason})` : '';
+            throw new Error(`Claude 응답이 비었어${why}.`);
+        }
+        return reply;
+    }
+
     // ── DeepSeek ────────────────────────────────────────
     async function deepseek({ key, model, thinking, sys, prompt, signal }) {
         if (!key) throw Object.assign(new Error('DeepSeek 키가 없어. 설정 → 연결에서 넣어줘.'), { code: 'NO_KEY', pane: 'api' });
@@ -191,15 +251,21 @@ ${v5
     }
 
     function ask(provider, opts) {
-        return provider === 'deepseek' ? deepseek(opts) : gemini(opts);
+        if (provider === 'claude') return claude(opts);
+        if (provider === 'deepseek') return deepseek(opts);
+        return gemini(opts);
     }
 
     async function run(input, { prefs, keys, signal }) {
         const a = prefs.analyzer;
-        const deep = a.provider === 'deepseek';
+        const pick = {
+            claude: [keys.claudeKey, a.claudeModel],
+            deepseek: [keys.deepseekKey, a.deepseekModel],
+            gemini: [keys.geminiKey, a.geminiModel]
+        }[a.provider] || [keys.geminiKey, a.geminiModel];
         const reply = await ask(a.provider, {
-            key: deep ? keys.deepseekKey : keys.geminiKey,
-            model: deep ? a.deepseekModel : a.geminiModel,
+            key: pick[0],
+            model: pick[1],
             thinking: a.thinking,
             sys: system(Models.get(prefs.model).family),
             prompt: user(input),
@@ -212,5 +278,5 @@ ${v5
         return Plan.parse(await ask(provider, { key, model, thinking: 'fast', sys: 'Reply with JSON only.', prompt: 'Return {"ok":true}' }));
     }
 
-    return { GEMINI_MODELS, DEEPSEEK_MODELS, system, user, run, ping };
+    return { GEMINI_MODELS, CLAUDE_MODELS, DEEPSEEK_MODELS, system, user, run, ping };
 })();
