@@ -196,8 +196,12 @@ test('Claude API 요청 형식과 생각 깊이 폴백', async () => {
     assert.equal(calls[0].headers['x-api-key'], 'sk-ant-test-key');
     assert.equal(calls[0].headers['anthropic-dangerous-direct-browser-access'], 'true');
     assert.equal(calls[0].data.thinking.budget_tokens, 4096);
+    assert.equal(calls[0].data.temperature, undefined);
     assert.equal(calls[1].data.thinking, undefined);
+    assert.equal(calls[1].data.temperature, undefined);
     assert.equal(calls[1].data.max_tokens, 2500);
+    await Analyst.ping('claude', 'sk-ant-test-key', 'claude-sonnet-5-5');
+    assert.equal(calls[2].data.temperature, undefined);
 });
 
 test('설정 백업과 복원 (키 선택, 캐릭터 병합, v1 호환)', () => {

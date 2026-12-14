@@ -180,8 +180,6 @@ ${v5
             const budget = thinking === 'deep' ? 4096 : 1536;
             body.thinking = { type: 'enabled', budget_tokens: budget };
             body.max_tokens = budget + 2500;
-        } else {
-            body.temperature = 0.3;
         }
         const post = () => Http.send({
             method: 'POST',
@@ -203,7 +201,6 @@ ${v5
             if (first.status === 400 && body.thinking) {
                 delete body.thinking;
                 body.max_tokens = 2500;
-                body.temperature = 0.3;
                 try { res = await post(); } catch (_) { throw first; }
             } else if (first.status === 429 || first.status === 503 || first.status === 529) {
                 await wait(2500);
