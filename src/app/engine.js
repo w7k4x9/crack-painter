@@ -92,6 +92,11 @@ const Engine = (() => {
         return state;
     }
 
+    function cameraFor(roomId, s = Prefs.get()) {
+        const r = s.rooms?.[roomId] || {};
+        return r.camera && r.camera !== 'default' ? r.camera : (s.scene.camera || 'pov');
+    }
+
     function inputFor(markdown, { fixedParagraph, request } = {}) {
         const s = Prefs.get();
         const roomId = Site.room();
@@ -102,7 +107,7 @@ const Engine = (() => {
             context: Site.history(markdown, Number(s.ui.contextTurns) || 4),
             paragraphs: Site.paragraphs(markdown),
             fixedParagraph, request,
-            camera: s.scene.camera || 'pov'
+            camera: cameraFor(roomId, s)
         };
     }
 
@@ -128,7 +133,7 @@ const Engine = (() => {
         if (s.analyzer.provider === 'none') throw Object.assign(new Error('장면 분석 AI가 꺼져 있어. 설정 → 연결에서 AI를 켜 줘.'), { pane: 'api' });
         const roomId = Site.room();
         const { people, focus, chars } = castFor(roomId, s);
-        const camera = s.scene.camera || 'pov';
+        const camera = cameraFor(roomId, s);
         const plan = await Analyst.refine({
             state: currentState,
             request,

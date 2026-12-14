@@ -87,10 +87,18 @@ ${v5
         return `[인원 · 가장 먼저 지킬 것] characters 는 ${n}명까지. 중요한 인물부터 순서대로 넣는다.${who}`;
     }
 
-    // 카메라 기본값: 2::pov, portrait, candid shot:: 중심의 1인칭 자연스러운 인물 스냅.
+    // 카메라 모드: observer(3인칭·유저 미참여) / pov(1인칭 스냅) / free(자유)
     function cameraRule(camera) {
         if (camera === 'free') return '';
-        return `[카메라 · 기본]
+        if (camera === 'observer') {
+            return `[카메라 · 3인칭 (유저 미참여)]
+- 유저(1인칭 화자)는 화면에 전혀 참여하지 않는다. 제3자 관찰자 카메라가 캐릭터의 자연스러운 순간만 포착한 일러스트다.
+- scene.composition 맨 앞에 반드시 2::portrait, bust shot, candid shot, snapshot:: 를 그대로 넣는다.
+- pov, pov hands, first-person, 유저의 손·팔·몸, 1인칭 시점 개입은 절대 넣지 않는다. 유저와 스킨십·대화하는 장면이라도 유저 몸을 그리지 말고 캐릭터의 표정·자세·분위기 중심으로 잡는다.
+- three quarter view, eye level, spontaneous moment, cinematic atmosphere 같은 자연스러운 인물 컷 구도를 활용한다.
+- looking at viewer 는 인물이 정면을 바라보는 표정이 핵심일 때만 쓰고, 아니면 시선을 자연스럽게 둔다.`;
+        }
+        return `[카메라 · POV 스냅]
 - 이 그림은 유저(1인칭 화자)의 눈높이에서 찍힌 스냅사진 한 장이다. scene.composition 맨 앞에 반드시 2::pov, portrait, candid shot:: 를 그대로 넣는다 (snapshot 은 넣지 않는다).
 - 인물은 카메라를 의식하지 않는 자연스러운 순간으로 잡는다. 포즈를 잡거나 정면으로 서 있는 증명사진, 전신 컷은 피한다.
 - looking at viewer 는 원문에서 인물이 유저를 보고 있을 때만 쓴다. 아니면 하던 동작과 시선을 그대로 둔다.

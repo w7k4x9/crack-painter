@@ -319,6 +319,7 @@ const Settings = (() => {
         const r = p.rooms[roomId] || {};
         const inRoom = Prefs.activeCharIds(roomId, p);
         const peopleName = { auto: '자동', 1: '1명', 2: '최대 2명', 3: '최대 3명' }[p.scene.people] || '자동';
+        const camName = { observer: '3인칭 (유저 미참여)', pov: 'POV 스냅', free: '자유' }[p.scene.camera || 'pov'] || 'POV 스냅';
         const cast = p.characters.length
             ? p.characters.map(c => row(esc(c.name || '(이름 없음)'), `<span class="is-mono">${esc(Tags.join([c.look, c.outfit]).slice(0, 70))}</span>`, Kit.toggle(`room-${c.id}`, inRoom.has(c.id)))).join('')
             : '<div class="cell"><span class="cell-label dim">등록한 인물이 없어.</span><button class="button" data-do="goto-chars">캐릭터 등록</button></div>';
@@ -335,6 +336,7 @@ const Settings = (() => {
           <div class="card">
             ${row('그릴 인원', `기본값: ${esc(peopleName)}`, Kit.seg('room-people', [['default', '기본값'], ['auto', '자동'], ['1', '1명'], ['2', '최대 2명']], String(r.people || 'default')))}
             ${row('꼭 그릴 인물', '인원을 1명으로 하면 이 인물을 그려 · 자동이면 AI가 장면의 중심 인물을 골라', `<select class="dropdown" data-room="focus" style="width:auto">${Kit.options(focusChoices, r.focus || '')}</select>`)}
+            ${row('카메라', `기본값: ${esc(camName)}`, Kit.seg('room-camera', [['default', '기본값'], ['observer', '3인칭'], ['pov', 'POV'], ['free', '자유']], String(r.camera || 'default')))}
           </div>
           <div class="caption">세계관 · 장소 메모</div>
           <div class="card"><div class="cell is-col"><textarea class="textarea" data-room="note" placeholder="예: 1920년대 경성. 주인공 집은 한옥, 카페는 서양식 인테리어.">${v(r.note)}</textarea></div></div>
@@ -356,7 +358,7 @@ const Settings = (() => {
           <div class="caption">인원</div>
           <div class="card">
             ${row('그릴 인원', '1명이면 장면의 중심 인물 한 명만 solo로 그려. 채팅방마다 따로 정할 수도 있어.', Kit.seg('people', [['auto', '자동'], ['1', '1명'], ['2', '최대 2명'], ['3', '최대 3명']], String(p.scene.people)))}
-            ${row('카메라', 'POV 스냅: 2::pov, portrait, candid shot:: 구도 기본 적용. 자유: 장면마다 AI가 구도를 골라.', Kit.seg('camera', [['pov', 'POV 스냅'], ['free', '자유']], String(p.scene.camera || 'pov')))}
+            ${row('카메라', '3인칭: 유저 미참여·Dearest 스타일(2::portrait, bust shot, candid shot, snapshot::). POV: 1인칭(2::pov, portrait, candid shot::). 자유: AI 선택.', Kit.seg('camera', [['observer', '3인칭 (유저 미참여)'], ['pov', 'POV 스냅'], ['free', '자유']], String(p.scene.camera || 'pov')))}
           </div>
           <div class="caption">모델</div>
           <div class="card">
@@ -501,7 +503,8 @@ const Settings = (() => {
         qualityV5: (d, x) => { d.gen.qualityV5 = x; },
         people: (d, x) => { d.scene.people = x; },
         camera: (d, x) => { d.scene.camera = x; },
-        'room-people': (d, x) => { if (Site.room()) Prefs.room(d, Site.room()).people = x; }
+        'room-people': (d, x) => { if (Site.room()) Prefs.room(d, Site.room()).people = x; },
+        'room-camera': (d, x) => { if (Site.room()) Prefs.room(d, Site.room()).camera = x; }
     };
 
     function duplicateChar(id, roomId, openAfter = false) {

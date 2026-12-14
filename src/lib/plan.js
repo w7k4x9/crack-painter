@@ -146,14 +146,25 @@ const Plan = (() => {
         return state;
     }
 
-    const CAMERA_TAG = '2::pov, portrait, candid shot::';
-    const CAMERA_DROP = new Set(['portrait', 'candid shot', 'pov', 'snapshot', 'portrait, candid shot', 'portrait, candid shot,', 'pov, portrait, candid shot', 'pov, portrait, candid shot,']);
+    const CAMERA_POV = '2::pov, portrait, candid shot::';
+    const CAMERA_OBSERVER = '2::portrait, bust shot, candid shot, snapshot::';
+    const POV_DROP = new Set(['portrait', 'candid shot', 'pov', 'snapshot', 'portrait, candid shot', 'portrait, candid shot,', 'pov, portrait, candid shot', 'pov, portrait, candid shot,']);
+    const OBSERVER_DROP = new Set(['portrait', 'bust shot', 'candid shot', 'snapshot', 'pov', 'pov hands', 'first-person', 'first-person view', 'portrait, bust shot, candid shot, snapshot', 'portrait, candid shot', 'pov, portrait, candid shot']);
+    const POV_ACTION_DROP = new Set(['pov', 'pov hands', 'first-person', 'first-person view']);
 
-    /** 기본 카메라 모드면 장면 태그 맨 앞에 2::pov, portrait, candid shot:: 를 보장한다. */
+    /** 카메라 모드에 맞춰 구도 태그를 보장한다 (pov / observer / free). */
     function applyCamera(state, camera) {
         if (camera === 'free' || !state?.scene) return state;
-        const rest = T.split(state.scene.tags).filter(t => !CAMERA_DROP.has(T.key(t)));
-        state.scene.tags = T.join([CAMERA_TAG, ...rest]);
+        if (camera === 'observer') {
+            const rest = T.split(state.scene.tags).filter(t => !OBSERVER_DROP.has(T.key(t)));
+            state.scene.tags = T.join([CAMERA_OBSERVER, ...rest]);
+            for (const c of state.chars || []) {
+                c.action = T.join(T.split(c.action).filter(t => !POV_ACTION_DROP.has(T.key(t))));
+            }
+            return state;
+        }
+        const rest = T.split(state.scene.tags).filter(t => !POV_DROP.has(T.key(t)));
+        state.scene.tags = T.join([CAMERA_POV, ...rest]);
         return state;
     }
 
@@ -170,5 +181,5 @@ const Plan = (() => {
         }
     }
 
-    return { toState, clean, applyCamera, dress, parse, CAMERA_TAG };
+    return { toState, clean, applyCamera, dress, parse, CAMERA_TAG: CAMERA_POV, CAMERA_OBSERVER };
 })();
